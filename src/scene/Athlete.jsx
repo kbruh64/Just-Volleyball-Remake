@@ -172,28 +172,48 @@ function targetPose(p, time, P, rig) {
   const spd = Math.hypot(p.vel.x, p.vel.z)
   const run = Math.min(1, spd / PLAYER.speed)
   const breathe = Math.sin(time * 3 + p.id) * 0.03
-  // ready stance: knees bent, chest over the toes, forearms out front, weight drifting foot to foot
-  P.crouch = 0.38 + breathe; P.spine = 0.22; P.spineY = 0; P.head = -0.15; P.headY = 0
-  P.shLx = -0.55; P.shLz = 0.14; P.shRx = -0.55; P.shRz = -0.14
-  P.elL = -0.85; P.elR = -0.85
-  P.hipLx = 0; P.hipLz = 0.07; P.hipRx = 0; P.hipRz = -0.07
+  // how athletic the stance is: low and wide when the ball is coming at us, a little taller while our side
+  // attacks, loose between points
+  const live = game.state === 'live' || game.state === 'serve'
+  const coming = (game.ballVel?.x || 0) * (p.dir || 1) < 0 || game.state === 'serve'
+  const D = !live ? 0 : coming ? 1 : 0.6
+  rig.depth = (rig.depth ?? D) + (D - (rig.depth ?? D)) * 0.08
+  const d = rig.depth
+  // ready stance: knees bent, chest over the toes, forearms out front, feet wide, weight drifting foot to foot
+  P.crouch = 0.14 + d * 0.52 + breathe; P.spine = 0.06 + d * 0.08; P.spineY = 0; P.head = -0.05 - d * 0.3; P.headY = 0
+  P.shLx = -0.2 - d * 0.6; P.shLz = 0.1 + d * 0.12; P.shRx = P.shLx; P.shRz = -P.shLz
+  P.elL = -0.35 - d * 0.45; P.elR = P.elL
+  P.hipLx = 0; P.hipLz = 0.06 + d * 0.1; P.hipRx = 0; P.hipRz = -P.hipLz
   P.kneeL = 0; P.kneeR = 0
-  P.hipsY = 0; P.hipsZ = Math.sin(time * 1.3 + p.id * 1.7) * 0.04
+  P.hipsY = 0; P.hipsZ = Math.sin(time * 1.3 + p.id * 1.7) * (0.04 + d * 0.03)
   P.pitch = 0; P.lift = 0; P.legsAir = 0
-  if (game.state === 'live' || game.state === 'serve') { // ready bounce on the balls of the feet, arms loose
-    const b = Math.sin(time * 13 + p.id * 2.1)
-    P.crouch += 0.06 + b * 0.05
-    P.lift = Math.max(0, b) * 0.025
-    P.shLx += b * 0.08; P.shRx += b * 0.08
+  if (live) { // bouncing on the balls of the feet, arms loose
+    const b = Math.sin(time * 11 + p.id * 2.1)
+    P.crouch += b * 0.05 * d
+    P.lift = Math.max(0, b) * 0.022 * d
+    P.shLx += b * 0.07; P.shRx += b * 0.07
   }
-  P.fast = false
+  // split step: a little hop as the other side plays the ball, landing low and ready to go either way
+  const st = rig.splitT ?? 9
+  if (st < 0.42 && !p.airborne) {
+    const up = st < 0.16 ? Math.sin(Math.PI * st / 0.16) : 0
+    const down = st >= 0.12 ? Math.sin(Math.PI * Math.min(1, (st - 0.12) / 0.3)) : 0
+    P.lift += up * 0.075
+    P.crouch += -up * 0.35 + down * 0.24
+    P.hipLz += down * 0.08; P.hipRz -= down * 0.08
+    P.shLx -= up * 0.25; P.shRx -= up * 0.25
+  }
+  P.fast = st < 0.3
 
-  if (!p.airborne && spd > 0.4 && !(a && a.type === 'dive')) {
-    P.crouch = 0.24 + run * 0.06
-    P.spine = 0.16 + run * 0.24
-    P.shLx = -0.25; P.shRx = -0.25; P.shLz = 0.12; P.shRz = -0.12
-    P.elL = -1.25; P.elR = -1.25
-    P.hipsZ = 0
+  // running blends in by speed, but only for forward running: a side shuffle stays down in the stance
+  if (!p.airborne && spd > 0.3 && !(a && a.type === 'dive')) {
+    const F = Math.abs(p.vel.x * Math.sin(p.facing) + p.vel.z * Math.cos(p.facing)) / spd
+    const k = sm((spd - 0.3) / 2.2) * (0.3 + 0.7 * F)
+    const mix = (key, v) => { P[key] += (v - P[key]) * k }
+    mix('crouch', 0.24 + run * 0.06); mix('spine', 0.16 + run * 0.24); mix('head', -0.1)
+    mix('shLx', -0.25); mix('shRx', -0.25); mix('shLz', 0.12); mix('shRz', -0.12)
+    mix('elL', -1.25); mix('elR', -1.25)
+    mix('hipLz', 0.05); mix('hipRz', -0.05); mix('hipsZ', 0)
   }
 
   if (p.mood === 'celebrate') {
@@ -256,19 +276,23 @@ function targetPose(p, time, P, rig) {
     switch (a.type) {
       case 'bump': { // low platform, then the legs (not the arms) lift the ball
         const f = sm((t - 0.12) / 0.16)
-        P.crouch = 0.64 - f * 0.34; P.spine = 0.44 - f * 0.16; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
-        P.shLx = -0.85 - f * 0.5; P.shRx = P.shLx; P.shLz = -0.3; P.shRz = 0.3
-        P.elL = -0.04; P.elR = -0.04
-        P.head = 0.05
+        const r = sm((t - 0.4) / 0.3) // follow-through done: the platform opens and the arms come back down
+        P.crouch = 0.68 - f * 0.4 + r * 0.22; P.spine = 0.46 - f * 0.2 + r * 0.08; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
+        P.shLx = -0.85 - f * 0.55 + r * 0.6; P.shRx = P.shLx; P.shLz = -0.3 + r * 0.48; P.shRz = -P.shLz
+        P.elL = -0.04 - r * 0.6; P.elR = P.elL
+        P.hipLz = 0.14; P.hipRz = -0.14
+        P.lift = f * (1 - r) * 0.03 // up onto the toes as the legs push through
+        P.head = 0.05 - f * 0.25
         P.fast = t > 0.1 && t < 0.3
         break
       }
       case 'set': { // hands at the forehead, elbows wide, then the whole body extends
         const f = sm((t - 0.12) / 0.14)
-        P.crouch = 0.46 - f * 0.4; P.spine = 0.02 - f * 0.12; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
-        P.shLx = -2.45 - f * 0.6; P.shRx = P.shLx; P.shLz = 0.55 - f * 0.4; P.shRz = -P.shLz
-        P.elL = -1.6 + f * 1.45; P.elR = P.elL
-        P.head = -0.5; P.lift = f * 0.05
+        const r = sm((t - 0.38) / 0.3) // hands stay up pointing at the target, then float down
+        P.crouch = 0.5 - f * 0.44 + r * 0.2; P.spine = 0.02 - f * 0.14 + r * 0.12; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
+        P.shLx = -2.45 - f * 0.6 + r * 1.9; P.shRx = P.shLx; P.shLz = 0.55 - f * 0.4 + r * 0.05; P.shRz = -P.shLz
+        P.elL = -1.6 + f * 1.45 - r * 0.6; P.elR = P.elL
+        P.head = -0.5 + r * 0.3; P.lift = f * (1 - r) * 0.06
         P.fast = t > 0.1 && t < 0.28
         break
       }
@@ -445,6 +469,9 @@ export function Athlete({ player }) {
     })
     const ahoge = m.getObjectByName('Ahoge')
     if (ahoge) ahoge.visible = !!look.ahoge && look.style !== null
+    // hair and the ahoge get secondary motion: they lag, bounce and settle after the head moves
+    m.userData.hair = [style && m.getObjectByName(style), ahoge && ahoge.visible ? ahoge : null]
+      .filter(Boolean).map((o) => ({ o, s: o.scale.clone(), r: o.rotation.clone(), strand: o === ahoge }))
     const shades = m.getObjectByName('Sunglasses')
     if (shades) shades.visible = !!look.glasses
     const stache = m.getObjectByName('Mustache')
@@ -500,6 +527,13 @@ export function Athlete({ player }) {
     if (!air && rig.wasAir) { rig.landT = 0; rig.squash = 0.32; rig.landV = rig.lastVy }
     rig.wasAir = air
     if (air) { rig.airT += dt; rig.lastVy = p.vy || 0 } else rig.landT += dt
+    // split step when the other side plays the ball (contacts are synced online, so guests see it too)
+    if (game.lastContactT !== rig.lc) {
+      const fresh = rig.lc !== undefined
+      rig.lc = game.lastContactT
+      if (fresh && game.state === 'live' && !air && !(p.action && !p.action.done) && game.ballPos.x * (p.dir || 1) > 0) rig.splitT = 0
+    }
+    rig.splitT = (rig.splitT ?? 9) + dt
 
     const tgt = targetPose(p, time, rig.tgt, rig)
     if (!rig.cur) { rig.cur = {}; rig.vel = {}; for (const k of POSE_KEYS) { rig.cur[k] = tgt[k]; rig.vel[k] = 0 } }
@@ -622,6 +656,34 @@ export function Athlete({ player }) {
     g.position.set(p.pos.x + rig.offX, p.y + Math.max(0, P.lift) + reachLift * rs, p.pos.z + rig.offZ)
     g.rotation.set(0, p.facing, 0)
     model.rotation.set(c.pitch + leanPitch * rs, 0, rig.roll + leanRoll * rs)
+
+    // secondary motion: hair is a soft spring hanging off the head. Vertical jolts (hops, landings, the run
+    // bounce) squash and stretch it; speeding up, braking and turning tip it back, forward and sideways.
+    const hair = model.userData.hair
+    if (hair && hair.length) {
+      const hy = g.position.y - drop
+      if (rig.hy0 === undefined) { rig.hy0 = hy; rig.hv0 = 0; rig.hs = 0; rig.hsv = 0; rig.hf = 0; rig.hfv = 0; rig.hl = 0; rig.hlv = 0 }
+      const hv = (hy - rig.hy0) / dt
+      const vAcc = clampN((hv - rig.hv0) / dt, -80, 80)
+      rig.hy0 = hy; rig.hv0 = hv
+      const fAcc = clampN(rig.acc || 0, -40, 40)
+      const lAcc = clampN((rig.turn || 0) * spd, -40, 40)
+      const N = Math.ceil(dt * 240), H = dt / N
+      for (let i = 0; i < N; i++) {
+        rig.hsv += (-260 * rig.hs - 9 * rig.hsv - vAcc * 0.0045) * H; rig.hs += rig.hsv * H
+        rig.hfv += (-200 * rig.hf - 8 * rig.hfv - fAcc * 0.006) * H; rig.hf += rig.hfv * H
+        rig.hlv += (-200 * rig.hl - 8 * rig.hlv + lAcc * 0.006) * H; rig.hl += rig.hlv * H
+      }
+      rig.hs = clampN(rig.hs, -0.14, 0.14); rig.hf = clampN(rig.hf, -0.12, 0.12); rig.hl = clampN(rig.hl, -0.12, 0.12)
+      for (const hh of hair) {
+        if (hh.strand) { // the single strand flops a lot more
+          hh.o.rotation.set(hh.r.x + rig.hs * 4 + rig.hf * 3, hh.r.y, hh.r.z + rig.hl * 3)
+          continue
+        }
+        hh.o.scale.set(hh.s.x * (1 - rig.hs * 0.45), hh.s.y * (1 + rig.hs), hh.s.z * (1 - rig.hs * 0.45))
+        hh.o.rotation.set(hh.r.x + rig.hf * 0.6, hh.r.y, hh.r.z + rig.hl * 0.6)
+      }
+    }
 
     // arms: aim straight at the ball (two-angle shoulder solve in the chest's space)
     if (cfg && rs > 0.02 && j.Spine) {
