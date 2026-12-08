@@ -29,15 +29,33 @@ const TOPICS = [
   ['hi', /^(hi|hey|yo|hello|sup|wassup)\b/i],
   ['ask', /\?\s*$/],
 ]
-// after a point a CPU may chirp, from the side that won it
+// after a point the CPUs chirp: the side that won it, the side that lost it, or about a human's big play / blunder
 const BANTER = {
-  won: ['EZ 😎', 'SAND TASTES GOOD, HUH?', 'TOO CLEAN', 'WRITE THAT DOWN', 'NEXT!', 'ANOTHER ONE'],
-  lost: ['THAT WAS LUCKY', 'REF??', 'OK OK, WARMED UP NOW', 'BLAME THE WIND 🌬️', "DON'T GET COMFY"],
+  won: ['EZ 😎', 'SAND TASTES GOOD, HUH?', 'TOO CLEAN', 'WRITE THAT DOWN', 'NEXT!', 'ANOTHER ONE', 'CHECK THE SCOREBOARD 👀', 'WE TOO DIFF',
+    'THAT ONE HURT, HUH', 'GET USED TO IT', 'KEEP IT COMING', 'COOKED 🍳'],
+  lost: ['THAT WAS LUCKY', 'REF??', 'OK OK, WARMED UP NOW', 'BLAME THE WIND 🌬️', "DON'T GET COMFY", 'MY SHOE CAME OFF', 'NOT AGAIN 😩',
+    'FINE. FINE.', 'LOCKING IN NOW', 'YOU GOT LUCKY TWICE'],
+  palWon: ['NICE ONE PARTNER!', 'WE COOKING 🔥', 'THAT\'S MY TEAMMATE', 'KEEP IT UP!', 'TOO EASY'],
+  palLost: ['SHAKE IT OFF', 'NEXT ONE IS OURS', 'WE GOOD, WE GOOD', 'HEADS UP!', 'ALL GOOD, RESET'],
+  humanKill: ['WHAT A SHOT 🔥', 'SHEESH', 'PUT IT AWAY!!', 'ABSOLUTE MISSILE'],
+  humanKillOpp: ['LUCKY SWING', 'WHO TAUGHT YOU THAT 😤', 'OK THAT WAS RUDE', "I WASN'T READY"],
+  humanError: ['THANKS FOR THE FREE POINT 🎁', 'APPRECIATE THE GIFT', 'LOL', 'THE NET SAYS HI 👋', 'IS THE BALL TOO HEAVY?'],
+  humanErrorPal: ['ALL GOOD, NEXT ONE', "IT'S FINE. IT'S FINE. 🙂", 'WE MOVE', 'SHAKE IT OFF'],
+}
+// mid-rally callouts when a CPU touches the ball
+const CALLS = {
+  pass: ['UP!', 'GOT IT!', 'MINE!', 'HERE!', 'UP UP UP'],
+  set: ['HIT IT!', 'PUT IT AWAY!', 'GO GO!', 'YOURS!', 'SWING!'],
+  spike: ['BOOM 💥', 'EAT THAT', 'TAKE THAT!', 'HAAA!', 'INCOMING!'],
+  tip: ['SNEAKY 🤫', 'OOPS 😇', 'TIP TIP'],
+  block: ['NOT TODAY 🧱', 'REJECTED', 'GET THAT OUT!', 'NOPE'],
+  serve: ['ACE TIME', 'HERE IT COMES', 'CATCH THIS'],
 }
 
 const pick = (a) => a[Math.floor(Math.random() * a.length)]
 let nextId = 1
 let lastCpu = -1e9
+let lastCall = -1e9
 
 export const chat = {
   out: null, // set by net while online: sends a line to the other player
@@ -96,26 +114,63 @@ export const chat = {
     const pals = cpus.filter((p) => p.team === from.team)
     const opps = cpus.filter((p) => p.team !== from.team)
     // teammates answer most of what you say; opponents jump on apologies, hype and questions
-    const chance = topic === 'any' ? 0.45 : 0.85
-    if (performance.now() - lastCpu < 1800 || Math.random() > chance) return // one answer at a time, not a reply storm
+    const chance = topic === 'any' ? 0.8 : 1
+    if (performance.now() - lastCpu < 1100 || Math.random() > chance) return // one answer at a time, not a reply storm
     const oppFirst = opps.length && (!pals.length || Math.random() < ({ sorry: 0.6, hype: 0.45, hi: 0.4, any: 0.35 }[topic] ?? 0.2))
     const who = oppFirst ? pick(opps) : pals.length ? pick(pals) : null
     if (!who) return
     const lines = REPLIES[topic][who.team === from.team ? 'pal' : 'opp']
     lastCpu = performance.now()
     setTimeout(() => this.cpuSay(who, pick(lines)), 700 + Math.random() * 900)
+    // sometimes a second CPU piles on from the other side
+    const other = cpus.filter((p) => p !== who && p.team !== who.team)
+    if (other.length && Math.random() < 0.35) {
+      const o = pick(other)
+      setTimeout(() => this.cpuSay(o, pick(REPLIES[topic][o.team === from.team ? 'pal' : 'opp'])), 2000 + Math.random() * 900)
+    }
   },
 
-  /** after a point: now and then a CPU chirps */
-  onPoint(winner) {
+  /** a CPU just touched the ball: now and then it shouts about it */
+  onContact(p, kind, grade) {
+    if (!p || p.human || !this.isHost() || this.game?.demo) return
+    const now = performance.now()
+    const want = kind === 'block' || (kind === 'spike' && grade === 2) ? 0.6 : 0.28
+    if (now - lastCall < 3000 || Math.random() > want) return
+    lastCall = now
+    this.cpuSay(p, pick(CALLS[kind] || CALLS.pass))
+  },
+
+  /** after a point the CPUs talk about it (most points) */
+  onPoint(winner, reason = '', last = null) {
     const g = this.game
-    if (!g || g.demo || !this.isHost() || g.over) return
-    if (performance.now() - lastCpu < 9000 || Math.random() > 0.22) return
+    if (!g || g.demo || !this.isHost()) return
     const cpus = g.players.filter((p) => !p.human)
-    if (!cpus.length) return
-    const p = pick(cpus)
+    if (!cpus.length || performance.now() - lastCpu < 2500) return
+    const human = last?.human ? last : null
+    const error = /OUT|NET|HITS|ANTENNA|DROPPED/.test(reason)
+    const kill = /KILL|ACE|BLOCK/.test(reason)
+    let p, line
+    if (g.over) {
+      p = pick(cpus)
+      line = pick(p.team === winner ? ['GG 🤝 TOO EASY', 'GG! RUN IT BACK?', 'GG WP'] : ['GG... REMATCH. NOW.', 'GG, I WANT A REMATCH', 'GG 😤'])
+    } else if (human && error && human.team !== winner) {
+      // a human gave the point away: the other side roasts, their partner consoles
+      const opp = cpus.filter((c) => c.team !== human.team)
+      const pal = cpus.filter((c) => c.team === human.team)
+      p = opp.length && (Math.random() < 0.7 || !pal.length) ? pick(opp) : pick(pal)
+      line = pick(p.team === human.team ? BANTER.humanErrorPal : BANTER.humanError)
+    } else if (human && kill && human.team === winner) {
+      p = pick(cpus)
+      line = pick(p.team === human.team ? BANTER.humanKill : BANTER.humanKillOpp)
+    } else {
+      if (Math.random() > 0.7) return
+      p = pick(cpus)
+      const won = p.team === winner
+      const pals = g.players.some((q) => q.human && q.team === p.team)
+      line = pick(pals && Math.random() < 0.5 ? (won ? BANTER.palWon : BANTER.palLost) : won ? BANTER.won : BANTER.lost)
+    }
     lastCpu = performance.now()
-    setTimeout(() => this.cpuSay(p, pick(p.team === winner ? BANTER.won : BANTER.lost)), 900 + Math.random() * 700)
+    setTimeout(() => this.cpuSay(p, line), 700 + Math.random() * 600)
   },
 
   clear() { useGame.setState({ chat: [] }) },

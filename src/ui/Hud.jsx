@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useGame } from '../store'
 import { TEAMS } from '../game/constants'
 import { game } from '../game/match'
+import { net } from '../net/net'
 
 function Popup({ data, className, ms = 900, children }) {
   const [show, setShow] = useState(false)
@@ -41,16 +42,17 @@ export function Hud() {
   const replayFx = useGame((s) => s.replayFx)
   const myTeam = useGame((s) => s.myTeam)
   const netState = useGame((s) => s.net)
-  if (screen === 'title' || screen === 'custom') return null
+  const canSkip = replay && game.canSkipReplay(game.human)
+  if (screen === 'title' || screen === 'custom' || screen === 'online') return null
 
   return (
     <div className={'hud' + (replay ? ' replaying' : '')}>
       {replay && (
-        <div className="replay-ui" onClick={() => { game.skipReplay = true }}>
+        <div className={'replay-ui' + (canSkip ? '' : ' locked')} onClick={() => { if (!canSkip) return; if (net.role === 'guest') net.send({ t: 'skip' }); else game.skipReplay = true }}>
           <div className="bar top" />
           <div className="bar bottom" />
           <div className="replay-tag"><span className="rec" /> INSTANT REPLAY</div>
-          <div className="replay-skip"><kbd>J</kbd> skip</div>
+          <div className="replay-skip">{canSkip ? <><kbd>J</kbd> skip</> : <>Their highlight. You have to watch 😤</>}</div>
           <Popup data={replayFx} className={'skill ' + (replayFx?.tier || 'ok') + ' team' + (replayFx?.team ?? 0)} ms={replayFx?.tier === 'ok' ? 1100 : 1500}>
             {replayFx?.tier !== 'ok' && <div className="skill-impact" />}
             <div className="skill-lines" />

@@ -313,6 +313,14 @@ export class Match {
     }
   }
 
+  /** may this player cut the replay short? Only someone on the team whose point it is (or anyone, on a CPU team's point) */
+  canSkipReplay(p) {
+    if (!p) return false
+    const owner = this.rallyWinner
+    if (owner === undefined || owner === null || p.team === owner) return true
+    return !this.players.some((q) => q.human && q.team === owner)
+  }
+
   shouldReplay() {
     if (this.demo || this.replayMode === 'off') return false
     if (this.replayMode === 'all') return true
@@ -323,7 +331,14 @@ export class Match {
     this.time += dt
     this.stateT += dt
     this.shake = Math.max(0, this.shake - dt * 3)
-    const skip = this.stateT > 0.35 && (input.pressed('hit') || input.pressed('jump') || this.skipReplay)
+    // a replay belongs to the team that won the point: their humans may skip it, the other side has to watch
+    // (a CPU team's point can be skipped by anyone)
+    const local = (input.pressed('hit') || input.pressed('jump') || this.skipReplay) && this.canSkipReplay(this.human)
+    const rp = this.remote ? this.players[this.remote.slot] : null
+    const remote = rp && (this.remote.input.pressed('hit') || this.remote.input.pressed('jump') || this.remoteSkip) && this.canSkipReplay(rp)
+    this.skipReplay = false
+    this.remoteSkip = false
+    const skip = this.stateT > 0.35 && (local || remote)
     const done = this.replay.update(dt)
     if (this.replay.ballPos) {
       // read from the recording (the kinematic body lags one step behind)
@@ -1165,6 +1180,7 @@ export class Match {
     // so the ball leaves the hand instead of being knocked away by nothing
     this.hitstop = Math.max(this.hitstop || 0, HIT_STOP[kind] || 0.05)
     this.replay.onEvent('hit', kind, { pid: p.id, team: p.team, grade, max: kind === 'spike' && !!this.rally.maxPower, fire: kind === 'spike' && !!this.rally.fire, dive: p.action?.type === 'dive' })
+    if (!this.demo) chat.onContact(p, kind, grade)
     if (p.human && p.mm) {
       if (kind === 'spike' || kind === 'tip') p.mm.spiked = true
       if (kind === 'dig' && p.action?.type === 'dive') p.mm.dive = true
@@ -1364,7 +1380,7 @@ export class Match {
         hint: null,
       })
       this.memes(winner, reason, c)
-      chat.onPoint(winner)
+      chat.onPoint(winner, reason, this.rally.lastPlayer)
     }
     this.pushUi()
   }

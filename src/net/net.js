@@ -129,6 +129,7 @@ export const net = {
   onHostData(m) {
     if (m.t === 'in') this.remoteInput.receive(m)
     else if (m.t === 'chat') chat.receive(m)
+    else if (m.t === 'skip') game.remoteSkip = true
     else if (m.t === 'hello') {
       this.guestLook = m
       this.startMatch()

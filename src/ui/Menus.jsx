@@ -46,42 +46,60 @@ function RematchButton() {
   return <button className="big" onClick={start} disabled={waiting}>{waiting ? 'WAITING FOR HOST…' : 'REMATCH'}</button>
 }
 
+/** an on/off setting as a switch */
 function Toggle({ k, label }) {
   const v = useGame((s) => s[k])
   const setSetting = useGame((s) => s.setSetting)
   return (
     <button
-      className={'chip' + (v ? ' on' : '')}
+      type="button" role="switch" aria-checked={!!v}
+      className={'switch' + (v ? ' on' : '')}
       onClick={() => {
         setSetting(k, !v)
         if (k === 'music') audio.setMusic(!v)
         if (k === 'sfx') audio.setSfx(!v)
+        audio.play('ui')
       }}
     >
-      {label}: {v ? 'ON' : 'OFF'}
+      <span className="switch-label">{label}</span>
+      <span className="switch-track"><span className="switch-knob" /></span>
     </button>
   )
 }
 
+/** one setting with a few values, as a segmented control */
 function Choice({ k, label, options }) {
   const v = useGame((s) => s[k])
   const setSetting = useGame((s) => s.setSetting)
   return (
-    <div className="row">
-      <span className="lbl">{label}</span>
-      {options.map(([val, text]) => (
-        <button key={String(val)} className={'chip' + (v === val ? ' on' : '')} onClick={() => { setSetting(k, val); audio.play('ui') }}>
-          {text}
-        </button>
-      ))}
+    <div className="setting">
+      <span className="setting-label" id={'lbl-' + k}>{label}</span>
+      <div className="seg" role="radiogroup" aria-labelledby={'lbl-' + k}>
+        {options.map(([val, text]) => (
+          <button key={String(val)} type="button" role="radio" aria-checked={v === val} className={'seg-opt' + (v === val ? ' on' : '')}
+            onClick={() => { setSetting(k, val); audio.play('ui') }}>
+            {text}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SoundControls() {
+  return (
+    <div className="switches">
+      <Toggle k="music" label="Music" />
+      <Toggle k="sfx" label="Sound effects" />
+      <Toggle k="meme" label="Meme mode" />
+      <button type="button" className="btn btn-quiet" onClick={() => { audio.nextSong(); audio.play('ui') }}>
+        <span aria-hidden="true">⏭</span> Next song
+      </button>
     </div>
   )
 }
 
 function Title() {
-  const difficulty = useGame((s) => s.difficulty)
-  const pointsToWin = useGame((s) => s.pointsToWin)
-  const setSetting = useGame((s) => s.setSetting)
   const [howto, setHowto] = useState(false)
   const [videoOk, setVideoOk] = useState(true)
   const wake = () => {
@@ -90,47 +108,34 @@ function Title() {
 
   return (
     <div className="menu title" onPointerDown={wake}>
-      <div className="logo">
+      <div className="title-hero">
+      <h1 className="logo">
         <span className="l1">SPIKE</span>
         <span className="l2">BEACH</span>
         <span className="tag">2 v 2 arcade beach volleyball</span>
+      </h1>
+
+      <div className="title-main">
+        <button className="big" onClick={start}>PLAY</button>
+        <div className="title-pair">
+          <button className="btn btn-lg" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'online' }) }}>Play online</button>
+          <button className="btn btn-lg" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'custom' }) }}>Customize</button>
+        </div>
+        <button className="link" onClick={() => setHowto((h) => !h)}>{howto ? 'Hide the guide' : 'How to play'}</button>
+      </div>
       </div>
 
-      <div className="panel">
-        <div className="row">
-          <span className="lbl">Difficulty</span>
-          {Object.entries(DIFFICULTY).map(([k, d]) => (
-            <button key={k} className={'chip' + (difficulty === k ? ' on' : '')} onClick={() => { setSetting('difficulty', k); audio.play('ui') }}>
-              {d.label}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <span className="lbl">Points</span>
-          {[7, 11, 15, 21].map((n) => (
-            <button key={n} className={'chip' + (pointsToWin === n ? ' on' : '')} onClick={() => { setSetting('pointsToWin', n); audio.play('ui') }}>
-              {n}
-            </button>
-          ))}
-        </div>
-        <Choice k="speed" label="Speed" options={[['chill', 'Chill'], ['normal', 'Normal'], ['turbo', 'Turbo']]} />
+      <section className="panel setup" aria-labelledby="setup-h">
+        <h3 id="setup-h">Match setup</h3>
+        <Choice k="difficulty" label="Difficulty" options={Object.entries(DIFFICULTY).map(([k, d]) => [k, d.label])} />
+        <Choice k="pointsToWin" label="Points to win" options={[7, 11, 15, 21].map((n) => [n, String(n)])} />
+        <Choice k="speed" label="Game speed" options={[['chill', 'Chill'], ['normal', 'Normal'], ['turbo', 'Turbo']]} />
         <Choice k="replays" label="Replays" options={[['off', 'Off'], ['big', 'Big plays'], ['all', 'Every point']]} />
-        <div className="row">
-          <Toggle k="autoMove" label="Auto-run" />
-          <Toggle k="music" label="Music" />
-          <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
-          <Toggle k="sfx" label="Sound" />
-          <Toggle k="meme" label="😂 Meme mode" />
+        <div className="switches">
+          <Toggle k="autoMove" label="Auto-run to the ball" />
         </div>
-        <div className="row">
-          <button className="big" onClick={start}>PLAY</button>
-          <button className="big alt" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'custom' }) }}>CUSTOMIZE</button>
-        </div>
-        <div className="row">
-          <button className="big online" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'online' }) }}>🌐 PLAY ONLINE</button>
-        </div>
-        <button className="link" onClick={() => setHowto((h) => !h)}>{howto ? 'Hide' : 'How to play'}</button>
-      </div>
+        <SoundControls />
+      </section>
 
       {howto && (
         <div className="howto" onClick={() => setHowto(false)} title="Click to close">
@@ -157,17 +162,14 @@ function Title() {
 function Pause() {
   return (
     <div className="menu overlay">
-      <div className="panel">
+      <div className="panel pause-panel">
         <h2>PAUSED</h2>
         <button className="big" onClick={() => useGame.setState({ screen: 'playing' })}>RESUME</button>
-        <div className="row">
-          <Toggle k="music" label="Music" />
-          <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
-          <Toggle k="sfx" label="Sound" />
-          <Toggle k="meme" label="😂 Meme mode" />
+        <SoundControls />
+        <div className="btn-row">
+          <button className="btn" onClick={start}>Restart match</button>
+          <button className="btn" onClick={toTitle}>Quit to title</button>
         </div>
-        <button className="chip" onClick={start}>Restart match</button>
-        <button className="chip" onClick={toTitle}>Quit to title</button>
       </div>
     </div>
   )
@@ -217,9 +219,9 @@ function GameOver() {
             </tbody>
           </table>
         )}
-        <div className="row">
+        <div className="btn-row end-row">
           <RematchButton />
-          <button className="chip" onClick={toTitle}>Title</button>
+          <button className="btn btn-lg" onClick={toTitle}>Back to title</button>
         </div>
       </div>
     </div>
@@ -285,7 +287,7 @@ function Swatches({ colors, value, onPick }) {
   return (
     <div className="swatches">
       {colors.map((c) => (
-        <button key={c} className={'sw' + (value === c ? ' on' : '')} style={{ background: c }} onClick={() => { onPick(c); audio.play('ui') }} />
+        <button key={c} type="button" aria-label={'Colour ' + c} aria-pressed={value === c} className={'sw' + (value === c ? ' on' : '')} style={{ background: c }} onClick={() => { onPick(c); audio.play('ui') }} />
       ))}
       <CustomColor value={value} onPick={onPick} preset={preset} />
     </div>
@@ -338,8 +340,8 @@ function Customize() {
           <div className="custom-left">
             <Preview look={look} shirt={teamColor} />
             <div className="row">
-              <button className="chip" onClick={randomize}>🎲 Randomize me</button>
-              <button className="chip" onClick={() => { setSetting('look', { ...DEFAULT_LOOK, name: look.name }); setTimeout(applyCustom, 0) }}>Reset</button>
+              <button className="btn" onClick={randomize}><span aria-hidden="true">🎲</span> Randomize</button>
+              <button className="btn" onClick={() => { setSetting('look', { ...DEFAULT_LOOK, name: look.name }); setTimeout(applyCustom, 0); audio.play('ui') }}>Reset</button>
             </div>
           </div>
           <div className="custom-right">
@@ -418,7 +420,7 @@ function Customize() {
                 <input maxLength={10} value={teamName} onChange={(e) => { setSetting('teamName', e.target.value.toUpperCase()); setTimeout(applyCustom, 0) }} />
               </label>
               <div className="row">
-                <button className="chip" onClick={() => { setSetting('partnerSeed', partnerSeed + 1); setTimeout(applyCustom, 0); audio.play('ui_ok') }}>🎲 New partner</button>
+                <button className="btn" onClick={() => { setSetting('partnerSeed', partnerSeed + 1); setTimeout(applyCustom, 0); audio.play('ui_ok') }}><span aria-hidden="true">🎲</span> New partner</button>
               </div>
               <div className="sect">Court</div>
               <Chips options={Object.entries(THEMES).map(([k, t]) => [k, t.label])} value={court} onPick={(v) => setSetting('court', v)} />
@@ -452,13 +454,13 @@ function Online() {
           {status === 'error' && <div className="net-err">⚠ {st.error}</div>}
           {status === 'lost' && <div className="net-err">⚠ Lost connection to the host</div>}
           <div className="sect">Host a game</div>
-          <div className="row">
-            <button className="big" onClick={() => host('coop')}>CO-OP<small>you two vs the CPU</small></button>
-            <button className="big alt" onClick={() => host('versus')}>VERSUS<small>you + CPU vs them + CPU</small></button>
+          <div className="mode-cards">
+            <button className="mode-card" onClick={() => host('coop')}><b>CO-OP</b><span>You and a friend against the CPU</span></button>
+            <button className="mode-card" onClick={() => host('versus')}><b>VERSUS</b><span>You and a CPU partner against your friend and theirs</span></button>
           </div>
-          <div className="sect">Join a friend</div>
-          <div className="row">
-            <input className="code-in" maxLength={5} placeholder="CODE" value={code}
+          <div className="sect"><label htmlFor="code-in">Join a friend</label></div>
+          <div className="join-row">
+            <input id="code-in" className="code-in" maxLength={5} placeholder="CODE" value={code} autoComplete="off" spellCheck={false}
               onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ''))}
               onKeyDown={(e) => { if (e.key === 'Enter') join() }} />
             <button className="big" disabled={code.length < 5} onClick={join}>JOIN</button>
@@ -477,7 +479,7 @@ function Online() {
           <div className="room-code small">{st.code}</div>
           <div className="net-status"><span className="spin" />{status === 'connected' ? 'Connected! Waiting for the host…' : 'Connecting…'}</div>
         </>}
-        <button className="chip" onClick={back}>Back</button>
+        <button className="btn" onClick={back}>Back</button>
       </div>
     </div>
   )
