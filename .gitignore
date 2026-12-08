@@ -1,0 +1,7 @@
+node_modules/
+dist/
+assets/manim_media/
+*.blend1
+.DS_Store
+__pycache__/
+*.pyc

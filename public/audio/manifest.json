@@ -1,0 +1,299 @@
+{
+ "sampleRate": 44100,
+ "effects": {
+  "sand": {
+   "duration": 0.4296,
+   "onset": 0.0232
+  },
+  "dive": {
+   "duration": 0.5108,
+   "onset": 0.0232
+  },
+  "jump": {
+   "duration": 0.35,
+   "onset": 0.0232
+  },
+  "net": {
+   "duration": 0.5921,
+   "onset": 0.0232
+  },
+  "whistle": {
+   "duration": 0.4876,
+   "onset": 0.0232
+  },
+  "whistle_long": {
+   "duration": 1.3351,
+   "onset": 0.0232
+  },
+  "cheer": {
+   "duration": 4.0,
+   "onset": 0.0232
+  },
+  "cheer_big": {
+   "duration": 4.5,
+   "onset": 0.0232
+  },
+  "aww": {
+   "duration": 1.9969,
+   "onset": 0.0232
+  },
+  "ooh": {
+   "duration": 1.7183,
+   "onset": 0.0232
+  },
+  "perfect": {
+   "duration": 0.4876,
+   "onset": 0.0464
+  },
+  "good": {
+   "duration": 0.4992,
+   "onset": 0.05
+  },
+  "win": {
+   "duration": 0.9288,
+   "onset": 0.05
+  },
+  "ui": {
+   "duration": 0.0464,
+   "onset": 0.0
+  },
+  "ui_ok": {
+   "duration": 0.4296,
+   "onset": 0.0464
+  },
+  "beep": {
+   "duration": 0.18,
+   "onset": 0.0232
+  },
+  "beep_go": {
+   "duration": 0.1974,
+   "onset": 0.0232
+  },
+  "charge": {
+   "duration": 0.6,
+   "onset": 0.0232
+  },
+  "charge_full": {
+   "duration": 0.4528,
+   "onset": 0.0232
+  },
+  "fire": {
+   "duration": 0.9752,
+   "onset": 0.0232
+  },
+  "replay": {
+   "duration": 0.7,
+   "onset": 0.0232
+  },
+  "bump": {
+   "duration": 0.1625,
+   "onset": 0.0232
+  },
+  "bump_1": {
+   "duration": 0.1509,
+   "onset": 0.0232
+  },
+  "bump_2": {
+   "duration": 0.1741,
+   "onset": 0.0232
+  },
+  "set": {
+   "duration": 0.2554,
+   "onset": 0.0232
+  },
+  "set_1": {
+   "duration": 0.3019,
+   "onset": 0.0232
+  },
+  "set_2": {
+   "duration": 0.3135,
+   "onset": 0.0232
+  },
+  "spike": {
+   "duration": 0.4528,
+   "onset": 0.0232
+  },
+  "spike_1": {
+   "duration": 0.4412,
+   "onset": 0.0232
+  },
+  "spike_2": {
+   "duration": 0.4063,
+   "onset": 0.0232
+  },
+  "serve": {
+   "duration": 0.209,
+   "onset": 0.0232
+  },
+  "serve_1": {
+   "duration": 0.209,
+   "onset": 0.0232
+  },
+  "serve_2": {
+   "duration": 0.1974,
+   "onset": 0.0232
+  },
+  "tip": {
+   "duration": 0.3367,
+   "onset": 0.0232
+  },
+  "tip_1": {
+   "duration": 0.3019,
+   "onset": 0.0232
+  },
+  "block": {
+   "duration": 0.3367,
+   "onset": 0.0232
+  },
+  "block_1": {
+   "duration": 0.3483,
+   "onset": 0.0232
+  },
+  "ballsand": {
+   "duration": 0.3367,
+   "onset": 0.0232
+  },
+  "ballsand_1": {
+   "duration": 0.3483,
+   "onset": 0.0232
+  },
+  "ballsand_2": {
+   "duration": 0.3483,
+   "onset": 0.0232
+  },
+  "step": {
+   "duration": 0.18,
+   "onset": 0.0232
+  },
+  "step_1": {
+   "duration": 0.18,
+   "onset": 0.0232
+  },
+  "step_2": {
+   "duration": 0.18,
+   "onset": 0.0232
+  },
+  "step_3": {
+   "duration": 0.18,
+   "onset": 0.0232
+  }
+ },
+ "music": {
+  "file": "music.mp3",
+  "bpm_designed": 112,
+  "bpm_detected": 112.35,
+  "duration": 34.286,
+  "beats": [
+   1.358,
+   1.892,
+   2.426,
+   2.961,
+   3.495,
+   4.029,
+   4.574,
+   5.108,
+   5.642,
+   6.177,
+   6.711,
+   7.245,
+   7.779,
+   8.324,
+   8.858,
+   9.392,
+   9.927,
+   10.461,
+   10.995,
+   11.529,
+   12.074,
+   12.608,
+   13.142,
+   13.677,
+   14.211,
+   14.745,
+   15.279,
+   15.824,
+   16.358,
+   16.893,
+   17.427,
+   17.961,
+   18.495,
+   19.029,
+   19.574,
+   20.108,
+   20.643,
+   21.177,
+   21.711,
+   22.245,
+   22.779,
+   23.324,
+   23.859,
+   24.393,
+   24.927,
+   25.461,
+   25.995,
+   26.529,
+   27.074,
+   27.609,
+   28.143,
+   28.677,
+   29.211,
+   29.745,
+   30.279,
+   30.824,
+   31.359,
+   31.893,
+   32.427,
+   32.961,
+   33.495
+  ]
+ },
+ "variants": {
+  "bump": [
+   "bump",
+   "bump_1",
+   "bump_2"
+  ],
+  "set": [
+   "set",
+   "set_1",
+   "set_2"
+  ],
+  "spike": [
+   "spike",
+   "spike_1",
+   "spike_2"
+  ],
+  "serve": [
+   "serve",
+   "serve_1",
+   "serve_2"
+  ],
+  "tip": [
+   "tip",
+   "tip_1"
+  ],
+  "block": [
+   "block",
+   "block_1"
+  ],
+  "ballsand": [
+   "ballsand",
+   "ballsand_1",
+   "ballsand_2"
+  ],
+  "step": [
+   "step",
+   "step_1",
+   "step_2",
+   "step_3"
+  ]
+ },
+ "ambience": {
+  "file": "waves.wav",
+  "duration": 19.816
+ },
+ "crowdLoop": {
+  "file": "crowd_loop.wav",
+  "duration": 24.5
+ }
+}

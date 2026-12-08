@@ -1,0 +1,61 @@
+import { create } from 'zustand'
+
+const saved = (() => {
+  try { return JSON.parse(localStorage.getItem('spikebeach-settings') || '{}') } catch { return {} }
+})()
+
+export const DEFAULT_LOOK = {
+  name: 'YOU', skin: '#f0c79c', hair: '#2a1a10', style: 'HairAnime', wear: null, face: 'anime', eyes: '#3a7bd5',
+  glasses: false, stache: false, shorts: '#1c2a4d', accent: '#ffffff',
+  eyeStyle: 'sharp', body: 'athletic', height: 1, kit: 'beach', number: '', numberColor: '#ffffff', pads: false, padColor: '#2b2b33', ahoge: false,
+  socks: 'ankle', sockColor: '#ffffff', sockStripes: false,
+}
+
+// everything here is remembered between visits
+const PERSIST = ['difficulty', 'pointsToWin', 'music', 'sfx', 'speed', 'replays', 'autoMove', 'court', 'ball',
+  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode']
+
+export const useGame = create((set) => ({
+  screen: 'title', // title | playing | paused | over
+  difficulty: saved.difficulty || 'easy',
+  pointsToWin: saved.pointsToWin || 11,
+  music: saved.music ?? true,
+  sfx: saved.sfx ?? true,
+  speed: saved.speed || 'normal', // chill | normal | turbo
+  replays: saved.replays || 'big', // off | big | all
+  autoMove: saved.autoMove ?? true,
+  court: saved.court || 'day', // day | sunset | night
+  ball: saved.ball || 'classic',
+  teamName: saved.teamName || 'CORAL',
+  teamColor: saved.teamColor || '#ff5a4e',
+  look: { ...DEFAULT_LOOK, ...(saved.look || {}) },
+  partnerSeed: saved.partnerSeed || 0,
+  camMode: saved.camMode || 'follow', // follow (chase cam behind you) | broadcast
+  lookVersion: 0,
+  hitstop: false,
+  score: [0, 0],
+  serving: 0,
+  touches: 0,
+  fire: 0,
+  replay: false,
+  touchTeam: -1,
+  feedback: null,
+  banner: null,
+  bubbles: [],
+  net: null, // online lobby / connection state
+  myTeam: 0,
+  flash: null,
+  mvp: null,
+  wipe: null,
+  hint: null,
+  winner: null,
+  stats: null,
+  longestRally: 0,
+  setSetting: (k, v) => set((s) => {
+    const next = { ...s, [k]: v }
+    const out = {}
+    for (const key of PERSIST) out[key] = next[key]
+    localStorage.setItem('spikebeach-settings', JSON.stringify(out))
+    return { [k]: v }
+  }),
+}))

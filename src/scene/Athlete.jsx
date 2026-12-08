@@ -1,0 +1,573 @@
+import { useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
+import * as THREE from 'three'
+import { PLAYER } from '../game/constants'
+import { toonify } from './toon'
+import { game } from '../game/match'
+
+// ---------------------------------------------------------------- facial animation
+const _look = new THREE.Vector3()
+const EYE_LOCAL = new THREE.Vector3(0, 0.13, 0.15) // eyes, in the head joint's space (model faces +Z)
+const MOUTHS = { neutral: ['AnimeMouth'], smile: ['MouthSmile'], frown: ['MouthFrown'], open: ['MouthOpen'], grin: ['MouthGrin'], grit: ['MouthGrit'] }
+
+function setupFace(m, look) {
+  if (look.face === 'goofy') return null
+  const P = EYE_SETS[look.eyeStyle] || 'Anime'
+  const part = (n) => {
+    const o = m.getObjectByName(n)
+    if (!o || !o.geometry) return null
+    o.geometry.computeBoundingBox()
+    const bb = o.geometry.boundingBox
+    return { o, pos: o.position.clone(), sc: o.scale.clone(), cy: (bb.min.y + bb.max.y) / 2 }
+  }
+  const f = {
+    whites: part(P + 'EyeWhites'), iris: part(P + 'Iris'), pupil: part(P + 'Pupil'), shine: part(P + 'Shine'),
+    lash: part(P + 'Lash'), lid: part(P + 'Lid'), brows: part(P + 'Brows'), blush: part('AnimeBlush'), sweat: part('AnimeSweat'),
+    mouths: {}, mouth: null, open: 1, brow: 0, blink: 0, nextBlink: 1 + Math.random() * 3, lx: 0, ly: 0, pop: 0,
+  }
+  // mouths scale about their own centre (the mesh origin sits at the head joint)
+  for (const k in MOUTHS) {
+    f.mouths[k] = MOUTHS[k].map((n) => {
+      const o = m.getObjectByName(n)
+      if (!o || !o.geometry) return null
+      o.geometry.computeBoundingBox()
+      const c = new THREE.Vector3()
+      o.geometry.boundingBox.getCenter(c)
+      return { o, pos: o.position.clone(), sc: o.scale.x, c }
+    }).filter(Boolean)
+  }
+  for (const k in f.mouths) for (const q of f.mouths[k]) q.o.visible = false
+  if (f.blush) f.blush.o.visible = false
+  if (f.sweat) f.sweat.o.visible = false
+  return f
+}
+
+/** what the face should be doing right now, from the player's state */
+function faceTarget(p, out) {
+  const a = p.action
+  const acting = a && a.t < (a.dur || 0.6)
+  let mouth = 'neutral', open = 1, brow = 0, blush = false, sweat = false
+  if (p.mood === 'celebrate') { mouth = 'grin'; open = 0.75; brow = 0.8 }
+  else if (p.mood === 'sad') { mouth = 'frown'; open = 0.62; brow = 0.7; sweat = true }
+  else if (acting && (a.type === 'spike' || a.type === 'serve') && a.t < 0.45) { mouth = 'open'; open = 1.12; brow = -1 }
+  else if (acting && (a.type === 'bump' || a.type === 'set')) { mouth = 'grit'; open = 0.82; brow = -0.7 }
+  else if (acting && a.type === 'dive') { mouth = 'open'; open = 0.3; brow = -0.4 }
+  else if (p.charging) { mouth = 'grit'; open = 0.72; brow = -1 }
+  else if (p.airborne && p.jumpKind === 'block') { mouth = 'grit'; open = 0.9; brow = -1 }
+  else if (p.airborne) { mouth = 'open'; open = 1.08; brow = -0.8 }
+  else if (game.state === 'live' || game.state === 'serve') { brow = -0.35 }
+  else if (p.id === 99) { mouth = 'smile' }
+  out.mouth = mouth; out.open = open; out.brow = brow; out.blush = blush; out.sweat = sweat
+  return out
+}
+const _ft = {}
+
+function animateFace(f, p, head, target, dt) {
+  const t = faceTarget(p, _ft)
+  // mouth: hard switch with a tiny pop
+  if (t.mouth !== f.mouth) {
+    for (const k in f.mouths) for (const q of f.mouths[k]) q.o.visible = k === t.mouth
+    f.mouth = t.mouth
+    f.pop = 1
+  }
+  f.pop = Math.max(0, f.pop - dt * 6)
+  const k = 1 + f.pop * 0.18
+  for (const q of f.mouths[f.mouth] || []) {
+    q.o.scale.setScalar(q.sc * k)
+    q.o.position.copy(q.c).multiplyScalar(q.sc * (1 - k)).add(q.pos)
+  }
+  if (f.blush) f.blush.o.visible = t.blush
+  if (f.sweat) {
+    f.sweat.o.visible = t.sweat
+    if (t.sweat) f.sweat.o.position.y = f.sweat.pos.y - ((performance.now() / 900) % 1) * 0.05
+  }
+  // blinking
+  f.nextBlink -= dt
+  if (f.nextBlink <= 0) { f.blink = 0.13; f.nextBlink = Math.random() < 0.2 ? 0.25 : 2 + Math.random() * 3.5 }
+  f.blink = Math.max(0, f.blink - dt)
+  const blinkMul = f.blink > 0 ? 1 - Math.sin(Math.PI * (1 - f.blink / 0.13)) : 1
+  f.open += (t.open - f.open) * Math.min(1, dt * 16)
+  f.brow += (t.brow - f.brow) * Math.min(1, dt * 12)
+  const s = Math.max(0.07, f.open * blinkMul)
+  // eyes follow the target (ball, or the camera in the preview)
+  if (head && target) {
+    _look.copy(target)
+    head.worldToLocal(_look)
+    _look.sub(EYE_LOCAL).normalize()
+    f.lx += (THREE.MathUtils.clamp(_look.x * 1.4, -1, 1) * 0.011 - f.lx) * Math.min(1, dt * 10)
+    f.ly += (THREE.MathUtils.clamp(_look.y * 1.4, -1, 1) * 0.007 - f.ly) * Math.min(1, dt * 10)
+  }
+  const ey = f.whites ? f.whites.cy : 0
+  for (const k of ['whites', 'iris', 'pupil', 'shine', 'lid']) {
+    const q = f[k]
+    if (!q) continue
+    q.o.scale.y = q.sc.y * s
+    q.o.position.y = q.pos.y + q.sc.y * ey * (1 - s)
+    const follow = k === 'iris' || k === 'pupil' ? 1 : k === 'shine' ? 0.5 : 0
+    q.o.position.x = q.pos.x + f.lx * follow
+    q.o.position.y += f.ly * follow * s
+    if (k === 'shine') q.o.visible = s > 0.3
+  }
+  if (f.lash) f.lash.o.position.y = f.lash.pos.y - (f.lash.cy - ey) * f.lash.sc.y * (1 - s) * 0.85
+  if (f.brows) f.brows.o.position.y = f.brows.pos.y + f.brow * 0.013 - (1 - Math.min(1, s)) * 0.006
+}
+
+const JOINTS = ['Hips', 'Spine', 'Head', 'ShoulderL', 'ShoulderR', 'ElbowL', 'ElbowR', 'HipL', 'HipR', 'KneeL', 'KneeR']
+const LEG = 0.78
+// bump when the Blender model gains new parts, so open tabs and browser caches fetch the new file
+const ATHLETE_URL = 'models/athlete.glb?v=12'
+export const HAIR_STYLES = ['HairAnime', 'HairShort', 'HairPony', 'HairSpiky', 'HairAfro', 'HairMohawk', 'HairBuns',
+  'HairWild', 'HairFringe', 'HairSwept', 'HairCurtain', 'HairBuzz', 'HairShaggy', 'HairSleek']
+const EYE_SETS = { sharp: 'Anime', round: 'Round', sleepy: 'Sleepy' }
+const EYE_PART = /^(Anime|Round|Sleepy)(EyeWhites|Iris|Pupil|Shine|Lash|Brows|Lid)$/
+
+// jersey number painted on a canvas, stuck to the shirt front and back
+function numberDecal(num, fill, w, h) {
+  const cv = document.createElement('canvas')
+  cv.width = 128; cv.height = 128
+  const g = cv.getContext('2d')
+  g.font = '900 96px "Arial Black", Impact, sans-serif'
+  g.textAlign = 'center'; g.textBaseline = 'middle'
+  g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = '#15131f'
+  g.strokeText(num, 64, 70)
+  g.fillStyle = fill
+  g.fillText(num, 64, 70)
+  const tex = new THREE.CanvasTexture(cv)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.anisotropy = 4
+  const mat = new THREE.MeshToonMaterial({ map: tex, transparent: true, alphaTest: 0.4, polygonOffset: true, polygonOffsetFactor: -2 })
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), mat)
+}
+export const HEADWEAR = ['Headband', 'Visor', 'Cap', 'BucketHat'] // thigh + shin length, for keeping feet planted while crouching
+
+/**
+ * Procedural animation. Joint conventions (three.js, model faces +Z, its left is +X):
+ *   shoulder.x < 0 swings the arm forward/up (-PI = straight up), shoulder.z > 0 raises the left arm sideways
+ *   hip.x < 0 swings the leg forward, knee.x > 0 bends the knee, spine.x > 0 leans forward
+ *   spineY > 0 turns the chest left (right shoulder forward), hipsZ > 0 tilts the pelvis
+ *
+ * Two layers: targetPose() is the held pose (stance, action, air) and goes through damped springs, so joints
+ * overshoot and settle instead of sliding linearly; locomotion() is the run cycle, added on top unfiltered.
+ */
+const sm = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x))
+const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
+const POSE_KEYS = ['crouch', 'spine', 'spineY', 'head', 'headY', 'shLx', 'shLz', 'shRx', 'shRz', 'elL', 'elR',
+  'hipLx', 'hipLz', 'hipRx', 'hipRz', 'kneeL', 'kneeR', 'hipsY', 'hipsZ', 'pitch', 'lift', 'legsAir']
+const ARM_KEYS = new Set(['shLx', 'shLz', 'shRx', 'shRz', 'elL', 'elR'])
+const LEG_KEYS = new Set(['hipLx', 'hipLz', 'hipRx', 'hipRz', 'kneeL', 'kneeR', 'crouch', 'legsAir'])
+
+function targetPose(p, time, P, rig) {
+  const a = p.action
+  const spd = Math.hypot(p.vel.x, p.vel.z)
+  const run = Math.min(1, spd / PLAYER.speed)
+  const breathe = Math.sin(time * 3 + p.id) * 0.03
+  // ready stance: knees bent, chest over the toes, forearms out front, weight drifting foot to foot
+  P.crouch = 0.38 + breathe; P.spine = 0.22; P.spineY = 0; P.head = -0.15; P.headY = 0
+  P.shLx = -0.55; P.shLz = 0.14; P.shRx = -0.55; P.shRz = -0.14
+  P.elL = -0.85; P.elR = -0.85
+  P.hipLx = 0; P.hipLz = 0.07; P.hipRx = 0; P.hipRz = -0.07
+  P.kneeL = 0; P.kneeR = 0
+  P.hipsY = 0; P.hipsZ = Math.sin(time * 1.3 + p.id * 1.7) * 0.04
+  P.pitch = 0; P.lift = 0; P.legsAir = 0
+  P.fast = false
+
+  if (!p.airborne && spd > 0.4 && !(a && a.type === 'dive')) {
+    P.crouch = 0.24 + run * 0.06
+    P.spine = 0.16 + run * 0.24
+    P.shLx = -0.25; P.shRx = -0.25; P.shLz = 0.12; P.shRz = -0.12
+    P.elL = -1.25; P.elR = -1.25
+    P.hipsZ = 0
+  }
+
+  if (p.mood === 'celebrate') {
+    const b = time * 9 + p.id
+    if (p.id % 2) { // both fists pumping overhead
+      const pump = Math.sin(b) * 0.35
+      P.shLx = -2.9 + pump; P.shLz = 0.35; P.shRx = -2.9 - pump; P.shRz = -0.35
+      P.elL = -0.3; P.elR = -0.3
+    } else { // one big fist pump, the other arm tucked
+      const pump = Math.max(0, Math.sin(b))
+      P.shRx = -1.5 - pump * 1.3; P.shRz = -0.45; P.elR = -2.1 + pump * 0.9
+      P.shLx = -0.4; P.shLz = 0.3; P.elL = -1.5
+    }
+    P.spine = -0.1; P.head = -0.3; P.crouch = 0.15 + Math.max(0, -Math.sin(b)) * 0.18
+    P.lift = Math.max(0, Math.sin(b)) * 0.12
+    P.hipsY = Math.sin(b * 0.5) * 0.18
+    P.hipsZ = 0
+  } else if (p.mood === 'sad') { // hands on the knees, head shaking
+    P.shLx = -0.8; P.shLz = 0.1; P.shRx = -0.8; P.shRz = -0.1
+    P.elL = -0.15; P.elR = -0.15
+    P.spine = 0.75; P.head = 0.35; P.crouch = 0.5
+    P.headY = Math.sin(time * 5) * 0.22 * Math.min(1, (p.moodT || 0) / 1.5)
+    P.hipsZ = 0
+  }
+
+  if (p.airborne) {
+    const at = rig.airT
+    P.legsAir = 1; P.crouch = 0; P.hipsZ = 0
+    P.hipLz = 0.08; P.hipRz = -0.08
+    if (p.jumpKind === 'block') { // hands shoot up and press over the net, legs stay long
+      const reach = sm(at / 0.12)
+      P.shLx = -0.7 - 2.2 * reach; P.shRx = P.shLx; P.shLz = 0.16; P.shRz = -0.16
+      P.elL = -0.9 * (1 - reach); P.elR = P.elL
+      P.spine = 0.08; P.head = -0.25
+      P.hipLx = -0.08; P.hipRx = -0.08
+      P.kneeL = p.vy > 0 ? 0.15 : 0.4; P.kneeR = P.kneeL
+      P.fast = at < 0.15
+    } else if (at < 0.1) { // take-off: legs drive long, both arms swing up through the ball
+      P.hipLx = 0.12; P.hipRx = 0.12; P.kneeL = 0.08; P.kneeR = 0.08
+      P.shLx = -2.3; P.shRx = -2.3; P.shLz = 0.2; P.shRz = -0.2
+      P.elL = -0.3; P.elR = -0.3; P.spine = 0.05; P.head = -0.35
+      P.fast = true
+    } else if (p.vy > -2.5) { // the bow: back arched, shins folded behind, hitting arm drawn
+      P.hipLx = 0.15; P.hipRx = 0.32; P.kneeL = 1.1; P.kneeR = 1.35
+      P.shLx = -2.75; P.shLz = 0.3; P.elL = -0.25
+      P.shRx = -2.85; P.shRz = -0.4; P.elR = -1.9
+      P.spine = -0.3; P.spineY = -0.3; P.head = -0.35
+    } else { // falling: legs reach for the sand, arms out for balance
+      P.hipLx = -0.32; P.hipRx = -0.15; P.kneeL = 0.35; P.kneeR = 0.5
+      P.shLx = -1.0; P.shLz = 0.7; P.shRx = -1.0; P.shRz = -0.7
+      P.elL = -0.5; P.elR = -0.5
+      P.spine = 0.18; P.head = -0.1
+    }
+  }
+
+  if (a) {
+    const t = a.t
+    switch (a.type) {
+      case 'bump': { // low platform, then the legs (not the arms) lift the ball
+        const f = sm((t - 0.12) / 0.16)
+        P.crouch = 0.64 - f * 0.34; P.spine = 0.44 - f * 0.16; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
+        P.shLx = -0.85 - f * 0.5; P.shRx = P.shLx; P.shLz = -0.3; P.shRz = 0.3
+        P.elL = -0.04; P.elR = -0.04
+        P.head = 0.05
+        P.fast = t > 0.1 && t < 0.3
+        break
+      }
+      case 'set': { // hands at the forehead, elbows wide, then the whole body extends
+        const f = sm((t - 0.12) / 0.14)
+        P.crouch = 0.46 - f * 0.4; P.spine = 0.02 - f * 0.12; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
+        P.shLx = -2.45 - f * 0.6; P.shRx = P.shLx; P.shLz = 0.55 - f * 0.4; P.shRz = -P.shLz
+        P.elL = -1.6 + f * 1.45; P.elR = P.elL
+        P.head = -0.5; P.lift = f * 0.05
+        P.fast = t > 0.1 && t < 0.28
+        break
+      }
+      case 'spike':
+      case 'serve': {
+        const air = p.airborne
+        if (t < 0.14) { // load: hitting elbow high and back, chest turned away, off arm pointing at the ball
+          const k = t / 0.14
+          P.shRx = -2.8 - k * 0.35; P.shRz = -0.45; P.elR = -1.9 - k * 0.3
+          P.shLx = -2.7 + k * 0.2; P.shLz = 0.3; P.elL = -0.2
+          P.spine = -0.3 - k * 0.12; P.spineY = -0.25 - k * 0.25
+          if (air) { P.hipLx = 0.2; P.hipRx = 0.35; P.kneeL = 1.2; P.kneeR = 1.45 }
+          P.head = -0.3
+        } else { // whip: chest unwinds and crunches, arm snaps over and across, legs kick forward (jackknife)
+          const f = sm((t - 0.14) / 0.1)
+          P.shRx = -3.15 + f * 2.95; P.shRz = -0.45 + f * 0.95; P.elR = -0.1 - f * 0.35
+          P.shLx = -2.5 + f * 2.3; P.shLz = 0.3; P.elL = -0.4 - f * 1.2
+          P.spine = -0.42 + f * 1.2; P.spineY = -0.5 + f * 0.95
+          P.head = -0.3 + f * 0.2
+          if (air) {
+            P.hipLx = 0.2 - f * 1.05; P.hipRx = 0.35 - f * 0.95
+            P.kneeL = 1.2 - f * 0.85; P.kneeR = 1.45 - f * 0.95
+          } else { // standing serve: weight steps through onto the front foot
+            P.hipLx = -0.3 * f; P.hipRx = 0.18 * f; P.crouch = 0.22
+          }
+        }
+        P.hipsZ = 0
+        P.fast = t > 0.1 && t < 0.32
+        break
+      }
+      case 'toss': {
+        P.shLx = -2.9; P.shLz = 0.2; P.elL = -0.1
+        P.shRx = -2.4; P.shRz = -0.4; P.elR = -1.8
+        P.spine = -0.1; P.spineY = -0.2; P.head = -0.4; P.hipsZ = 0
+        break
+      }
+      case 'dive': { // launch long and flat, arms reaching, legs kicking up behind; then push back up
+        const k = sm(t / 0.2)
+        const rec = sm((t - 0.78) / 0.32)
+        P.pitch = 1.32 * k * (1 - rec)
+        P.lift = 0.12 * k * (1 - rec)
+        P.shLx = -2.95 * (1 - rec) - 0.5 * rec; P.shRx = P.shLx; P.shLz = 0.22; P.shRz = -0.22
+        P.elL = -0.08; P.elR = -0.08
+        P.hipLx = 0.35 * (1 - rec); P.hipRx = 0.15 * (1 - rec); P.hipLz = 0.1; P.hipRz = -0.1
+        P.kneeL = 0.3 + 0.5 * k * (1 - rec); P.kneeR = 0.6 + 0.3 * k * (1 - rec)
+        P.crouch = 0.1 + rec * 0.3
+        P.spine = -0.18 * (1 - rec) + 0.3 * rec; P.spineY = 0; P.hipsY = 0; P.hipsZ = 0
+        P.head = -0.6 * (1 - rec)
+        P.fast = t < 0.2
+        break
+      }
+      default:
+    }
+  }
+  return P
+}
+
+// run cycle, in the player's own frame: forward running, backpedalling and the side shuffle all differ
+function locomotion(p, out) {
+  for (const k of POSE_KEYS) out[k] = 0
+  const vx = p.vel.x, vz = p.vel.z
+  const spd = Math.hypot(vx, vz)
+  if (spd < 0.05) return out
+  const sf = Math.sin(p.facing), cf = Math.cos(p.facing)
+  let F = (vx * sf + vz * cf) / spd // forward share
+  const S = (vx * cf - vz * sf) / spd // sideways share (+ = to the model's left)
+  if (F < 0) F *= 0.65 // backpedal: shorter steps
+  const aF = Math.abs(F), aS = Math.abs(S)
+  const s = Math.sin(p.runPhase), c = Math.cos(p.runPhase)
+  out.hipLx = -s * 0.8 * F
+  out.hipRx = s * 0.8 * F
+  out.kneeL = Math.max(0, -c) * 1.3 * aF + Math.max(0, s) * 0.55 * aS + 0.12
+  out.kneeR = Math.max(0, c) * 1.3 * aF + Math.max(0, -s) * 0.55 * aS + 0.12
+  out.hipLz = S * 0.32 * Math.max(0, s) // shuffle: lead leg steps out, trail leg follows
+  out.hipRz = S * 0.32 * Math.max(0, -s)
+  out.crouch = aS * 0.12 // shuffling stays low
+  out.lift = Math.abs(s) * (0.06 * aF + 0.03 * aS)
+  out.hipsY = -s * 0.12 * F // pelvis and chest counter-rotate
+  out.spineY = s * 0.22 * F
+  out.hipsZ = c * 0.05 * aF
+  out.head = Math.abs(c) * 0.04 * aF
+  out.shLx = s * 0.85 * F
+  out.shRx = -s * 0.85 * F
+  out.elL = -Math.max(0, -s * F) * 0.45 // the forward arm bends more
+  out.elR = -Math.max(0, s * F) * 0.45
+  out.shLz = 0.18 * aS
+  out.shRz = -0.18 * aS
+  return out
+}
+
+export function Athlete({ player }) {
+  const { scene } = useGLTF(ATHLETE_URL)
+  const lookKey = JSON.stringify(player.look)
+  const model = useMemo(() => {
+    const m = scene.clone(true)
+    const look = player.look
+    const colors = { Shirt: look.shirt, Shorts: look.shorts, Accent: look.accent, Skin: look.skin, Hair: look.hair, Iris: look.eyes || '#3a7bd5', Pad: look.padColor || '#2b2b33', Sock: look.sockColor || look.accent || '#ffffff' }
+    m.traverse((o) => {
+      if (o.isMesh) {
+        o.castShadow = true
+        o.receiveShadow = true
+        o.material = o.material.clone()
+        const c = colors[o.material.name]
+        if (c) o.material.color.set(c)
+        o.material.roughness = Math.max(0.45, o.material.roughness)
+      }
+    })
+    // never go bald by accident: an unknown style (e.g. an older model file) falls back to the default hair
+    const style = look.style === null ? null : m.getObjectByName(look.style || '') ? look.style : 'HairAnime'
+    for (const n of HAIR_STYLES) {
+      const h = m.getObjectByName(n)
+      if (h) h.visible = n === style
+    }
+    for (const n of HEADWEAR) {
+      const h = m.getObjectByName(n)
+      if (h) h.visible = n === look.wear
+    }
+    // face style: anime (default) or goofy
+    const goofy = look.face === 'goofy'
+    const eyeSet = EYE_SETS[look.eyeStyle] || 'Anime'
+    const indoor = look.kit === 'indoor'
+    m.traverse((o) => {
+      if (o.isMesh && !o.userData.isOutline) {
+        const e = EYE_PART.exec(o.name)
+        if (e) o.visible = !goofy && e[1] === eyeSet
+        else if (o.name.startsWith('Anime')) o.visible = !goofy
+        else if (o.name.startsWith('Goofy')) o.visible = goofy
+        else if (o.name.startsWith('Jersey')) o.visible = indoor
+        else if (o.name.startsWith('KneePad')) o.visible = !!look.pads
+        else if (o.name.startsWith('Mouth')) o.visible = false
+        else if (/^Sock(Crew|High|Stripe(Crew|High))?[LR]$/.test(o.name)) {
+          const len = look.socks || 'ankle'
+          const sm = /^Sock(Stripe)?(Crew|High)?/.exec(o.name)
+          const want = sm[2] ? sm[2].toLowerCase() : null
+          o.visible = sm[1] ? !!look.sockStripes && want === len : want ? want === len : len !== 'none'
+        }
+      }
+    })
+    const ahoge = m.getObjectByName('Ahoge')
+    if (ahoge) ahoge.visible = !!look.ahoge && look.style !== null
+    const shades = m.getObjectByName('Sunglasses')
+    if (shades) shades.visible = !!look.glasses
+    const stache = m.getObjectByName('Mustache')
+    if (stache) stache.visible = !!look.stache
+    toonify(m, { thickness: 0.018, skip: (o) => /^((Anime|Round|Sleepy)(Iris|Pupil|Shine|Lash|Brows|Lid|Nose|Mouth|Blush)|Goofy(Eyes|Brows|Teeth)|Mouth\w*)/.test(o.name) })
+    const num = String(look.number ?? '').trim()
+    const spine = m.getObjectByName('Spine')
+    if (num && spine) {
+      const fill = look.numberColor || look.accent || '#ffffff'
+      const back = numberDecal(num, fill, 0.24, 0.24)
+      back.position.set(0, 0.235, -0.131)
+      back.rotation.y = Math.PI
+      const front = numberDecal(num, fill, 0.11, 0.11)
+      front.position.set(0.075, 0.3, 0.128)
+      spine.add(back, front)
+    }
+    m.userData.face = setupFace(m, look)
+    return m
+  }, [scene, player, lookKey])
+
+  const rig = useMemo(() => {
+    const j = {}
+    for (const n of JOINTS) j[n] = model.getObjectByName(n)
+    let hipsRestY = j.Hips ? j.Hips.position.y : 0.95
+    // chibi body: big head, short body and legs (scaled joints)
+    const chibi = player.look.body === 'chibi'
+    if (chibi) {
+      j.Head?.scale.setScalar(1.6)
+      j.Spine?.scale.setScalar(0.82)
+      for (const n of ['HipL', 'HipR']) j[n]?.scale.setScalar(0.66)
+      for (const n of ['ShoulderL', 'ShoulderR']) j[n]?.scale.setScalar(0.85)
+      hipsRestY -= 0.86 * (1 - 0.66)
+    }
+    return { j, hipsRestY, leg: chibi ? LEG * 0.66 : LEG, cur: null, tgt: {} }
+  }, [model])
+
+  const group = useRef()
+  const ring = useRef()
+  const arrow = useRef()
+
+  useFrame((state, dt) => {
+    const p = player
+    const g = group.current
+    if (!g) return
+    dt = Math.min(dt, 0.05)
+    const time = state.clock.elapsedTime
+    // take-off / landing clocks (from the state itself, so replays and online guests animate the same)
+    const air = p.airborne
+    if (rig.airT === undefined) { rig.airT = 9; rig.landT = 9; rig.landV = 0; rig.lastVy = 0 }
+    if (air && !rig.wasAir) rig.airT = 0
+    if (!air && rig.wasAir) { rig.landT = 0; rig.squash = 0.32; rig.landV = rig.lastVy }
+    rig.wasAir = air
+    if (air) { rig.airT += dt; rig.lastVy = p.vy || 0 } else rig.landT += dt
+
+    const tgt = targetPose(p, time, rig.tgt, rig)
+    if (!rig.cur) { rig.cur = {}; rig.vel = {}; for (const k of POSE_KEYS) { rig.cur[k] = tgt[k]; rig.vel[k] = 0 } }
+    const c = rig.cur, v = rig.vel
+    // damped springs: a little overshoot reads as weight; fast moves get stiffer, looser springs for snap
+    const n = Math.ceil(dt * 150)
+    const h = dt / n
+    for (const k of POSE_KEYS) {
+      let w = ARM_KEYS.has(k) ? 21 : LEG_KEYS.has(k) ? 22 : k === 'pitch' ? 13 : 17
+      let z = 0.66
+      if (tgt.fast) { w *= 2.3; z = 0.5 }
+      for (let i = 0; i < n; i++) {
+        v[k] += (w * w * (tgt[k] - c[k]) - 2 * z * w * v[k]) * h
+        c[k] += v[k] * h
+      }
+    }
+
+    // run-cycle layer, faded in by speed; the arms drop out of it during a play
+    const spd = Math.hypot(p.vel.x, p.vel.z)
+    const a = p.action
+    const grounded = !air && !(a && a.type === 'dive')
+    const run = spd > 0.4 ? Math.min(1, spd / PLAYER.speed) : 0
+    const fk = 1 - Math.exp(-12 * dt)
+    rig.wl = (rig.wl || 0) + ((grounded ? run : 0) - (rig.wl || 0)) * fk
+    rig.wa = (rig.wa || 0) + ((grounded && !a && p.mood !== 'celebrate' ? run : 0) - (rig.wa || 0)) * fk
+    const loco = locomotion(p, rig.loco || (rig.loco = {}))
+    const pose = rig.pose || (rig.pose = {})
+    for (const k of POSE_KEYS) pose[k] = c[k] + loco[k] * (ARM_KEYS.has(k) ? rig.wa : rig.wl)
+
+    // lean into turns and against acceleration
+    const df = rig.f0 === undefined ? 0 : wrap(p.facing - rig.f0) / Math.max(dt, 1e-3)
+    rig.f0 = p.facing
+    rig.turn = (rig.turn || 0) + (df - (rig.turn || 0)) * Math.min(1, dt * 8)
+    const fwd = p.vel.x * Math.sin(p.facing) + p.vel.z * Math.cos(p.facing)
+    const acc = rig.v0 === undefined ? 0 : (fwd - rig.v0) / Math.max(dt, 1e-3)
+    rig.v0 = fwd
+    rig.acc = (rig.acc || 0) + (acc - (rig.acc || 0)) * Math.min(1, dt * 6)
+    const roll = grounded ? clampN(-rig.turn * spd * 0.016, -0.2, 0.2) : 0
+    rig.roll = (rig.roll || 0) + (roll - (rig.roll || 0)) * fk
+    const lean = grounded ? clampN(rig.acc * 0.025, -0.18, 0.22) : 0
+
+    // landing: the knees soak it up, harder falls sink deeper
+    const lx = rig.landT / 0.3
+    const absorb = lx < 1 ? Math.sin(Math.PI * lx) * (1 - 0.4 * lx) * clampN(-rig.landV / 6, 0.35, 1) * 0.5 : 0
+
+    // head turns to keep an eye on the ball
+    const ball = game.state === 'replay' ? (game.replay.ballPos || game.ballPos) : game.ballPos
+    let ly = 0, lp = 0
+    if (p.id !== 99 && ball && !(a && a.type === 'dive') && !p.mood) {
+      const dx = ball.x - p.pos.x, dy = ball.y - (p.y + 1.55), dz = ball.z - p.pos.z
+      ly = clampN(wrap(Math.atan2(dx, dz) - p.facing), -0.8, 0.8) * 0.7
+      lp = clampN(-Math.atan2(dy, Math.hypot(dx, dz)) * 0.5, -0.5, 0.35)
+    }
+    rig.ly = (rig.ly || 0) + (ly - (rig.ly || 0)) * Math.min(1, dt * 7)
+    rig.lp = (rig.lp || 0) + (lp - (rig.lp || 0)) * Math.min(1, dt * 7)
+
+    const { j } = rig
+    const P = pose
+    // crouch: thighs forward, shins back, hips drop so the feet stay planted
+    const cr = (P.crouch + absorb) * (1 - c.legsAir)
+    const drop = rig.leg * (1 - Math.cos(cr))
+    const hipsZ = P.hipsZ
+    if (j.Hips) { j.Hips.position.y = rig.hipsRestY - drop; j.Hips.rotation.set(0, P.hipsY, hipsZ) }
+    if (j.HipL) j.HipL.rotation.set(P.hipLx - cr, 0, P.hipLz - hipsZ)
+    if (j.HipR) j.HipR.rotation.set(P.hipRx - cr, 0, P.hipRz - hipsZ)
+    if (j.KneeL) j.KneeL.rotation.x = P.kneeL + cr * 2
+    if (j.KneeR) j.KneeR.rotation.x = P.kneeR + cr * 2
+    if (j.Spine) j.Spine.rotation.set(P.spine + cr * 0.5 + lean + absorb * 0.3, P.spineY - P.hipsY, -hipsZ * 0.8)
+    // wobbly cartoon head: lags behind running and bobbles on landings
+    rig.wob = (rig.wob || 0) + dt * (6 + spd * 2.2)
+    const wobAmt = Math.min(spd / 6, 1) * 0.12 + (rig.squash || 0) * 0.5
+    if (j.Head) j.Head.rotation.set(P.head + rig.lp - cr * 0.3 - absorb * 0.2 + Math.sin(rig.wob * 2) * wobAmt * 0.4,
+      P.headY + rig.ly - P.spineY, Math.sin(rig.wob) * wobAmt)
+    if (j.ShoulderL) j.ShoulderL.rotation.set(P.shLx, 0, P.shLz)
+    if (j.ShoulderR) j.ShoulderR.rotation.set(P.shRx, 0, P.shRz)
+    if (j.ElbowL) j.ElbowL.rotation.x = Math.min(0, P.elL)
+    if (j.ElbowR) j.ElbowR.rotation.x = Math.min(0, P.elR)
+    const face = model.userData.face
+    if (face) animateFace(face, p, j.Head, p.id === 99 ? state.camera.position : ball, dt)
+
+    // squash & stretch: stretch on take-off, squash on landing
+    rig.squash = Math.max(0, (rig.squash || 0) - dt * 2.2)
+    const stretch = air ? Math.max(-0.1, Math.min(0.2, (p.vy || 0) * 0.035)) : 0
+    const sq = rig.squash * Math.sin(Math.min(1, rig.squash / 0.32) * Math.PI)
+    rig.sy = (rig.sy ?? 1) + ((1 + stretch - sq) - (rig.sy ?? 1)) * Math.min(1, dt * 20)
+    model.scale.set(1 / Math.sqrt(rig.sy), rig.sy, 1 / Math.sqrt(rig.sy))
+    g.scale.setScalar(p.look.height || 1)
+    g.position.set(p.pos.x, p.y + Math.max(0, P.lift), p.pos.z)
+    g.rotation.set(0, p.facing, 0)
+    model.rotation.set(c.pitch, 0, rig.roll)
+
+    if (ring.current) {
+      const mine = p === game.human
+      ring.current.visible = p.human
+      ring.current.material.color.set(mine ? '#ffe14d' : '#4fe3ff')
+      ring.current.position.set(p.pos.x, 0.03, p.pos.z)
+      ring.current.rotation.z += dt * 2
+      const s = 1 + Math.sin(time * 6) * 0.06
+      ring.current.scale.setScalar(s)
+    }
+    if (arrow.current) {
+      arrow.current.visible = p.human && (p === game.human || game.state !== 'live')
+      arrow.current.material.color.set(p === game.human ? '#ffe14d' : '#4fe3ff')
+      arrow.current.position.set(p.pos.x, p.y + 2.45 + Math.sin(time * 5) * 0.08, p.pos.z)
+      arrow.current.rotation.y += dt * 3
+    }
+  })
+
+  return (
+    <>
+      <group ref={group}>
+        <primitive object={model} />
+      </group>
+      <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}>
+        <ringGeometry args={[0.55, 0.72, 32, 1, 0, Math.PI * 1.7]} />
+        <meshBasicMaterial color="#ffe14d" transparent opacity={0.9} depthWrite={false} />
+      </mesh>
+      <mesh ref={arrow} rotation-x={Math.PI} visible={false}>
+        <coneGeometry args={[0.13, 0.26, 4]} />
+        <meshBasicMaterial color="#ffe14d" />
+      </mesh>
+    </>
+  )
+}
+
+useGLTF.preload(ATHLETE_URL)
