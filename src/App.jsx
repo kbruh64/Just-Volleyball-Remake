@@ -14,6 +14,7 @@ import { Markers } from './scene/Markers'
 import { GameLoop } from './scene/GameLoop'
 import { Hud } from './ui/Hud'
 import { Menus } from './ui/Menus'
+import { NowPlaying } from './ui/NowPlaying'
 import { game } from './game/match'
 import { G } from './game/constants'
 
@@ -55,6 +56,7 @@ export default function App() {
       </Canvas>
       <Hud />
       <Menus />
+      <NowPlaying />
     </>
   )
 }

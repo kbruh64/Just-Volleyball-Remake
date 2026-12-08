@@ -354,3 +354,20 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
   background: #15131fcc; padding: 6px 12px; border-radius: 999px; display: flex; align-items: center; gap: 8px; }
 .net-badge.warn { background: #a3251bdd; }
 .live-dot { width: 9px; height: 9px; border-radius: 50%; background: #3ddc6a; box-shadow: 0 0 8px #3ddc6a; }
+
+/* now playing card */
+.now-playing { position: fixed; right: 16px; bottom: 16px; z-index: 40; display: flex; align-items: center; gap: 10px;
+  padding: 8px 14px 8px 10px; background: #fff; color: #15131f; border: 3px solid #15131f; border-radius: 14px;
+  box-shadow: 0 4px 0 #15131f; font: inherit; text-align: left; cursor: pointer; max-width: min(340px, 80vw);
+  transform: translateX(calc(100% + 24px)); transition: transform .45s cubic-bezier(.2, 1.4, .4, 1); }
+.now-playing.show { transform: none; }
+.now-playing:focus-visible { outline: 3px solid #ffe14d; outline-offset: 2px; }
+.np-note { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 50%; background: #ffe14d;
+  border: 2px solid #15131f; font-size: 18px; font-weight: 900; animation: np-bob 0.9s ease-in-out infinite; }
+.np-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.15; }
+.np-text b { font-weight: 900; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-text small { font-size: 12px; opacity: .7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.np-skip { font-size: 16px; opacity: .55; flex: none; }
+.now-playing:hover .np-skip { opacity: 1; }
+@keyframes np-bob { 50% { transform: translateY(-2px) rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) { .now-playing { transition: none; } .np-note { animation: none; } }

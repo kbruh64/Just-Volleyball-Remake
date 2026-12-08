@@ -1,6 +1,17 @@
 // WebAudio engine driven by public/audio/manifest.json (written by tools/audio/make_sfx.py).
 // librosa gave us each sound's transient onset, so playback starts right on the hit with zero dead air,
 // and the music's beat grid, which the crowd and HUD pulse to.
+// a tenth of a second of silence: played inside the first click so strict browsers (Safari, phones)
+// treat the music element as user-started and let it play songs later, after the async loading
+function silentWavUrl() {
+  const n = 800, b = new ArrayBuffer(44 + n * 2), v = new DataView(b)
+  const s = (o, t) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)) }
+  s(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); s(8, 'WAVE'); s(12, 'fmt ')
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true)
+  v.setUint32(28, 16000, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 2, true)
+  return URL.createObjectURL(new Blob([b], { type: 'audio/wav' }))
+}
+
 class AudioEngine {
   constructor() {
     this.ctx = null
@@ -28,6 +39,19 @@ class AudioEngine {
     this.ambBus = this.ctx.createGain()
     this.ambBus.gain.value = 0.5
     this.ambBus.connect(this.master)
+    // music element, created and started synchronously inside the user's click (before any await)
+    this.el = new Audio()
+    this.el.preload = 'auto'
+    this.ctx.createMediaElementSource(this.el).connect(this.musicBus)
+    this.el.src = silentWavUrl()
+    this.el.play().catch(() => {})
+    // any later click or key nudges audio back on if the browser held it back
+    const kick = () => {
+      if (this.ctx.state !== 'running') this.ctx.resume()
+      if (this.song && this.el.paused) this.el.play().catch(() => {})
+    }
+    window.addEventListener('pointerdown', kick, true)
+    window.addEventListener('keydown', kick, true)
     try {
       this.manifest = await (await fetch('audio/manifest.json')).json()
     } catch {
@@ -35,7 +59,9 @@ class AudioEngine {
     }
     const names = Object.keys(this.manifest.effects)
     await Promise.all(names.map((n) => this.load(n, `audio/${n}.wav`)))
-    if (this.manifest.music?.file) await this.load('music', `audio/${this.manifest.music.file}`)
+    // a soundtrack playlist is streamed (decoding five whole songs would cost ~250 MB); the old loop is the fallback
+    this.playlist = this.manifest.playlist || []
+    if (!this.playlist.length && this.manifest.music?.file) await this.load('music', `audio/${this.manifest.music.file}`)
     if (this.manifest.ambience) await this.load('waves', `audio/${this.manifest.ambience.file}`)
     if (this.manifest.crowdLoop) await this.load('crowd_loop', `audio/${this.manifest.crowdLoop.file}`)
     this.variants = this.manifest.variants || {}
@@ -54,11 +80,37 @@ class AudioEngine {
 
   resume() {
     if (this.ctx && this.ctx.state !== 'running') this.ctx.resume()
+    if (this.song && this.el.paused) this.el.play().catch(() => {})
+  }
+
+  startSoundtrack() {
+    this.el.addEventListener('ended', () => this.nextSong())
+    // shuffled, never the same song twice in a row
+    this.order = this.playlist.map((_, i) => i).sort(() => Math.random() - 0.5)
+    this.pos = -1
+    this.nextSong()
+  }
+
+  nextSong() {
+    if (!this.el || !this.playlist?.length) return
+    this.pos = (this.pos + 1) % this.order.length
+    this.song = this.playlist[this.order[this.pos]]
+    this.el.src = `audio/${this.song.file}`
+    this.el.play().catch(() => {})
+    window.dispatchEvent(new CustomEvent('nowplaying', { detail: this.song }))
+  }
+
+  /** seconds into the current song (playlist) or the looping fallback */
+  musicTime() {
+    if (this.song) return this.el.paused && this.el.currentTime === 0 ? -1 : this.el.currentTime
+    const m = this.manifest?.music
+    return m ? (this.ctx.currentTime - this.musicStart) % m.duration : -1
   }
 
   startLoops() {
     const ctx = this.ctx
-    if (this.buffers.music) {
+    if (this.playlist.length) this.startSoundtrack()
+    else if (this.buffers.music) {
       const src = ctx.createBufferSource()
       src.buffer = this.buffers.music
       src.loop = true
@@ -128,9 +180,9 @@ class AudioEngine {
 
   /** 0..1 pulse that spikes on every music beat (from librosa's beat tracker) and decays. */
   beatPulse() {
-    const m = this.manifest?.music
+    const m = this.song || this.manifest?.music
     if (!this.ctx || !m || !m.beats?.length) return 0
-    const t = (this.ctx.currentTime - this.musicStart) % m.duration
+    const t = this.musicTime()
     if (t < 0) return 0
     let last = 0
     for (const b of m.beats) {
@@ -141,9 +193,9 @@ class AudioEngine {
   }
 
   beatIndex() {
-    const m = this.manifest?.music
+    const m = this.song || this.manifest?.music
     if (!this.ctx || !m || !m.beats?.length) return 0
-    const t = (this.ctx.currentTime - this.musicStart) % m.duration
+    const t = this.musicTime()
     let k = 0
     for (const b of m.beats) { if (b > t) break; k++ }
     return k
@@ -151,3 +203,4 @@ class AudioEngine {
 }
 
 export const audio = new AudioEngine()
+if (import.meta.env.DEV) window.__audio = audio

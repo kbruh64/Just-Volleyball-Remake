@@ -78,7 +78,9 @@ function Title() {
   const setSetting = useGame((s) => s.setSetting)
   const [howto, setHowto] = useState(false)
   const [videoOk, setVideoOk] = useState(true)
-  const wake = () => { audio.init().then(() => { audio.setQuiet(true); audio.resume() }) }
+  const wake = () => {
+    audio.init().then(() => { const s = useGame.getState(); audio.setMusic(s.music); audio.setSfx(s.sfx); audio.setQuiet(true); audio.resume() })
+  }
 
   return (
     <div className="menu title" onPointerDown={wake}>
@@ -110,6 +112,7 @@ function Title() {
         <div className="row">
           <Toggle k="autoMove" label="Auto-run" />
           <Toggle k="music" label="Music" />
+          <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
           <Toggle k="sfx" label="Sound" />
         </div>
         <div className="row">
@@ -139,7 +142,7 @@ function Title() {
           </ul>
         </div>
       )}
-      <div className="credits">Models built in Blender · physics by Rapier · pixel FX by pixelfx · CC0 field recordings from Freesound, mastered with librosa · tutorial animated with Manim</div>
+      <div className="credits">Models built in Blender · physics by Rapier · pixel FX by pixelfx · CC0 field recordings from Freesound, mastered with librosa · music: Of Far Different Nature, Tarush Singhal, congusbongus, Zane Little Music, Joth (CC0, OpenGameArt) · tutorial animated with Manim</div>
     </div>
   )
 }
@@ -152,6 +155,7 @@ function Pause() {
         <button className="big" onClick={() => useGame.setState({ screen: 'playing' })}>RESUME</button>
         <div className="row">
           <Toggle k="music" label="Music" />
+          <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
           <Toggle k="sfx" label="Sound" />
         </div>
         <button className="chip" onClick={start}>Restart match</button>

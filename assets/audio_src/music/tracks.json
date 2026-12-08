@@ -1,0 +1,7 @@
+[
+ {"src": "funky-house.mp3", "out": "song_funky_house.mp3", "title": "Funky House", "artist": "Of Far Different Nature", "url": "https://opengameart.org/content/funky-house", "license": "CC0"},
+ {"src": "ukulele-surf.mp3", "out": "song_ukulele_surf.mp3", "title": "Happy Ukulele Island Surfing Theme", "artist": "Tarush Singhal", "url": "https://opengameart.org/content/happy-ukelele-island-surfing-theme", "license": "CC0"},
+ {"src": "rhythm-garden.ogg", "out": "song_rhythm_garden.mp3", "title": "Rhythm Garden", "artist": "congusbongus", "url": "https://opengameart.org/content/rhythm-garden", "license": "CC0"},
+ {"src": "rhythm-factory.mp3", "out": "song_rhythm_factory.mp3", "title": "Rhythm Factory", "artist": "Zane Little Music", "url": "https://opengameart.org/content/rhythm-factory", "license": "CC0"},
+ {"src": "funked-up.mp3", "out": "song_funked_up.mp3", "title": "Funked Up", "artist": "Joth", "url": "https://opengameart.org/content/funked-up", "license": "CC0"}
+]

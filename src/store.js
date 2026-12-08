@@ -13,13 +13,15 @@ export const DEFAULT_LOOK = {
 
 // everything here is remembered between visits
 const PERSIST = ['difficulty', 'pointsToWin', 'music', 'sfx', 'speed', 'replays', 'autoMove', 'court', 'ball',
-  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode']
+  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode', 'soundtrack']
 
 export const useGame = create((set) => ({
   screen: 'title', // title | playing | paused | over
   difficulty: saved.difficulty || 'easy',
   pointsToWin: saved.pointsToWin || 11,
-  music: saved.music ?? true,
+  // a new soundtrack turns music back on once, for players who muted the old loop
+  soundtrack: 2,
+  music: saved.soundtrack === 2 ? (saved.music ?? true) : true,
   sfx: saved.sfx ?? true,
   speed: saved.speed || 'normal', // chill | normal | turbo
   replays: saved.replays || 'big', // off | big | all

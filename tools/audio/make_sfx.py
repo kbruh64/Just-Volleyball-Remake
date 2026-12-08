@@ -480,6 +480,35 @@ if shutil.which("ffmpeg"):
 manifest["music"] = {"file": music_file, "bpm_designed": bpm, "bpm_detected": round(tempo, 2),
                      "duration": round(len(song) / SR, 3), "beats": [round(float(b), 3) for b in beats]}
 print(f"music: designed {bpm} bpm, librosa detected {tempo:.1f} bpm, {len(beats)} beats")
+# ------------------------------------------------------------------ soundtrack: CC0 songs, streamed as a playlist
+MUSIC_SRC = os.path.join(os.path.dirname(SRC), "music")
+manifest["playlist"] = []
+if os.path.isfile(os.path.join(MUSIC_SRC, "tracks.json")) and shutil.which("ffmpeg"):
+    for tr in json.load(open(os.path.join(MUSIC_SRC, "tracks.json"), encoding="utf-8")):
+        y, _ = librosa.load(os.path.join(MUSIC_SRC, tr["src"]), sr=SR, mono=False)
+        y = np.atleast_2d(y).astype(np.float64)
+        mono = y.mean(axis=0)
+        mono_t, idx = librosa.effects.trim(mono, top_db=50)
+        y = y[:, idx[0]:idx[1]]
+        # loudness match: 90th-percentile RMS (the song's body, not its quiet intro) to one level
+        rms = librosa.feature.rms(y=y.mean(axis=0), frame_length=4096, hop_length=2048)[0]
+        y *= 10 ** (-15 / 20) / (float(np.percentile(rms, 90)) + 1e-9)
+        pk = float(np.max(np.abs(y)))
+        if pk > 0.97:  # gentle limiter instead of clipping
+            y = np.tanh(y / pk * 1.4) / np.tanh(1.4) * 0.97
+        n = int(0.02 * SR)
+        y[:, :n] *= np.linspace(0, 1, n)
+        y[:, -n:] *= np.linspace(1, 0, n)
+        tempo, beats = librosa.beat.beat_track(y=y.mean(axis=0).astype(np.float32), sr=SR, units="time")
+        tmp = os.path.join(OUT, "_song.wav")
+        wavfile.write(tmp, SR, (y.T * 32767).astype(np.int16))
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-b:a", "128k", os.path.join(OUT, tr["out"])], check=True)
+        os.remove(tmp)
+        manifest["playlist"].append({"file": tr["out"], "title": tr["title"], "artist": tr["artist"],
+                                     "duration": round(y.shape[1] / SR, 3), "bpm": round(float(np.atleast_1d(tempo)[0]), 1),
+                                     "beats": [round(float(b), 3) for b in beats]})
+        print(f"song: {tr['title']} - {y.shape[1] / SR:.0f}s, {float(np.atleast_1d(tempo)[0]):.0f} bpm, peak {20 * np.log10(pk):+.1f} dB before limiting")
+
 # ------------------------------------------------------------------ ocean ambience (seamless loop)
 def waves(dur=12.0):
     t = t_axis(dur)
