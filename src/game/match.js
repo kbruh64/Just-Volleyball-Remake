@@ -1167,6 +1167,7 @@ export class Match {
       if (kind === 'spike' || kind === 'tip') p.mm.spiked = true
       if (kind === 'dig' && p.action?.type === 'dive') p.mm.dive = true
       if (grade === 2 && this.streak >= 2) p.mm.cook = true // streak counts this touch just below
+      if (grade === 0 && kind !== 'serve') p.mm.bad = true
     }
     if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
       audio.play('spike', { vol: kind === 'spike' ? 1 : 0.8, pan })
@@ -1438,7 +1439,7 @@ export class Match {
       if (mm.cook) return 'cooking'
       if (this.rally.contacts >= 12) return 'longRally'
       if (lp && lp.team !== h.team && /OUT|NET|HITS|ANTENNA/.test(reason)) return 'oppError'
-      return null
+      return 'wonPoint'
     }
     if (mm.whiff) return 'whiff'
     if (lp === h) {
@@ -1453,7 +1454,8 @@ export class Match {
     if (lp && lp === h.partner && /OUT|NET|HITS|ANTENNA/.test(reason)) return 'partnerError'
     if (this.run[1 - h.team] >= 4) return 'downBad'
     if (this.rally.contacts >= 12) return 'longRally'
-    return null
+    if (mm.bad) return 'scrappy'
+    return 'lostPoint'
   }
 
   memes(winner, reason, at) {
@@ -1464,7 +1466,7 @@ export class Match {
       if (!key) continue
       const big = key === 'win' || key === 'lose'
       // not every time, and never back to back: a meme is funnier when you don't see it coming
-      if (!big && (this.time - h.memeT < 9 || Math.random() > MEMES[key].chance)) continue
+      if (!big && (this.time - h.memeT < 3.5 || Math.random() > MEMES[key].chance)) continue
       h.memeT = this.time
       const opp = lp && lp.team !== h.team ? lp : this.teams[1 - h.team][Math.floor(Math.random() * 2)]
       const m = pickMeme(key, { NAME: h.name, OPP: opp?.name, PAL: h.partner?.name })

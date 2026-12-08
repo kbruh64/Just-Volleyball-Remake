@@ -117,11 +117,13 @@ export function GameLoop() {
         const sideX = p.pos.x < 0 ? -1 : 1
         target.x = sideX * Math.max(0.6, target.x * sideX)
         if (cut) camPos.current.copy(target)
-        else camPos.current.lerp(target, 1 - Math.exp(-5 * dt))
+        else camPos.current.lerp(target, 1 - Math.exp(-8 * dt))
         // look between the chest and the ball, so the touch is in frame
-        const lookT = _w.set(p.pos.x, p.y + 1.45, p.pos.z).lerp(_bl, 0.3 - zoom * 0.12)
+        const w = 0.3 - zoom * 0.12
+        // lean toward the ball, but never so far up that the player drops out of the bottom of the frame
+        const lookT = _w.set(p.pos.x + (_bl.x - p.pos.x) * w, p.y + 1.45 + THREE.MathUtils.clamp((_bl.y - p.y - 1.45) * w, -0.6, 0.45), p.pos.z + (_bl.z - p.pos.z) * w)
         if (cut) look.current.copy(lookT)
-        else look.current.lerp(lookT, 1 - Math.exp(-8 * dt))
+        else look.current.lerp(lookT, 1 - Math.exp(-12 * dt))
       } else {
         // chase: behind the ball's flight, a bit to the side and above
         const v = game.ballVel

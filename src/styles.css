@@ -409,35 +409,36 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
 /* ---------------------------------------------------------------- replay special moves */
 .skill { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 /* impact frame: two frames of inverted, crushed colour, then a white pop, like a hand-drawn hit */
-.skill-impact { position: absolute; inset: 0; animation: impact .2s steps(1) both; }
+.skill-impact { position: absolute; inset: 0; animation: impact .12s steps(1) both; }
 @keyframes impact {
   0% { backdrop-filter: invert(1) grayscale(1) contrast(4); background: transparent; }
   40% { backdrop-filter: invert(1) contrast(3) hue-rotate(180deg); background: rgba(255, 40, 40, .25); }
-  70% { backdrop-filter: none; background: rgba(255, 255, 255, .7); }
+  70% { backdrop-filter: none; background: rgba(255, 255, 255, .35); }
   100% { backdrop-filter: none; background: transparent; }
 }
 .skill-lines { position: absolute; inset: -20%;
-  background: repeating-conic-gradient(from 3deg, transparent 0deg 4deg, rgba(255, 255, 255, .9) 4deg 4.7deg, transparent 4.7deg 9deg, rgba(255, 255, 255, .55) 9deg 9.4deg, transparent 9.4deg 13deg);
-  -webkit-mask: radial-gradient(circle, transparent 30%, #000 62%); mask: radial-gradient(circle, transparent 30%, #000 62%);
-  animation: lines-jit .08s steps(1) infinite, lines-out 1.2s ease-out both; }
-.skill.ultra .skill-lines { background-color: rgba(20, 0, 0, .25); filter: drop-shadow(0 0 6px #ff5a1f); }
+  background: repeating-conic-gradient(from 3deg, transparent 0deg 4deg, rgba(255, 255, 255, .55) 4deg 4.5deg, transparent 4.5deg 9deg, rgba(255, 255, 255, .35) 9deg 9.3deg, transparent 9.3deg 13deg);
+  -webkit-mask: radial-gradient(circle, transparent 52%, #000 85%); mask: radial-gradient(circle, transparent 52%, #000 85%);
+  animation: lines-jit .08s steps(1) infinite, lines-out .8s ease-out both; }
+.skill.ultra .skill-lines { filter: drop-shadow(0 0 4px #ff5a1f); }
 @keyframes lines-jit { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(2.5deg) scale(1.04); } }
-@keyframes lines-out { 0% { opacity: 1; } 55% { opacity: .85; } 100% { opacity: 0; } }
-.skill-card { position: absolute; left: 0; right: 0; bottom: calc(9vh + 7%); display: flex; flex-direction: column; align-items: flex-start;
-  padding-left: 5vw; transform: skewX(-12deg); animation: card-in .16s cubic-bezier(.2, 1.4, .4, 1) both, card-out .3s ease-in both; animation-delay: .1s, 1.1s; }
+@keyframes lines-out { 0% { opacity: 1; } 40% { opacity: .7; } 100% { opacity: 0; } }
+/* the callout is a lower-third: it sits in the corner and leaves the play in view */
+.skill-card { position: absolute; left: 0; bottom: calc(9vh + 12px); display: flex; flex-direction: column; align-items: flex-start;
+  padding-left: 3vw; transform: skewX(-12deg); animation: card-in .16s cubic-bezier(.2, 1.4, .4, 1) both, card-out .3s ease-in both; animation-delay: .1s, 1.1s; }
 .skill.ok .skill-card { animation-delay: 0s, .8s; }
-.skill-tag { font-weight: 900; font-size: 15px; letter-spacing: 6px; color: #15131f; background: #fff; padding: 3px 12px; border: 3px solid #15131f; margin-bottom: 4px; }
-.skill-name { position: relative; font-weight: 900; font-style: italic; font-size: clamp(40px, 8vw, 104px); line-height: .95; letter-spacing: 2px;
-  color: #ffd21f; -webkit-text-stroke: 4px #15131f; paint-order: stroke fill; text-shadow: 8px 8px 0 #15131f; white-space: nowrap; }
+.skill-tag { font-weight: 900; font-size: 11px; letter-spacing: 4px; color: #15131f; background: #fff; padding: 2px 9px; border: 2px solid #15131f; margin-bottom: 3px; }
+.skill-name { position: relative; font-weight: 900; font-style: italic; font-size: clamp(24px, 3.6vw, 46px); line-height: .95; letter-spacing: 1px;
+  color: #ffd21f; -webkit-text-stroke: 2.5px #15131f; paint-order: stroke fill; text-shadow: 4px 4px 0 #15131f; white-space: nowrap; }
 .skill.team1 .skill-name { color: #4fffe5; }
-.skill.ultra .skill-name { color: #fff; text-shadow: -5px 0 0 #ff2d3d, 5px 0 0 #2de0ff, 9px 9px 0 #15131f; animation: chroma .1s steps(2) 6; }
-.skill.ok .skill-name { font-size: clamp(30px, 5vw, 64px); }
-.skill-who { margin-top: 6px; font-weight: 900; font-size: 20px; letter-spacing: 5px; color: #fff; -webkit-text-stroke: 1.5px #15131f; paint-order: stroke fill; }
+.skill.ultra .skill-name { color: #fff; text-shadow: -3px 0 0 #ff2d3d, 3px 0 0 #2de0ff, 5px 5px 0 #15131f; animation: chroma .1s steps(2) 6; }
+.skill.ok .skill-name { font-size: clamp(20px, 2.6vw, 34px); }
+.skill-who { margin-top: 3px; font-weight: 900; font-size: 13px; letter-spacing: 4px; color: #fff; -webkit-text-stroke: 1px #15131f; paint-order: stroke fill; }
 .skill.team0 .skill-tag { background: #ff5a4e; color: #fff; }
 .skill.team1 .skill-tag { background: #1fb5a6; color: #fff; }
-@keyframes card-in { from { opacity: 0; transform: skewX(-12deg) translateX(-60vw) scale(1.6); } }
-@keyframes card-out { to { opacity: 0; transform: skewX(-12deg) translateX(40vw); } }
-@keyframes chroma { 50% { text-shadow: 5px 0 0 #ff2d3d, -5px 0 0 #2de0ff, 9px 9px 0 #15131f; translate: 3px -2px; } }
+@keyframes card-in { from { opacity: 0; transform: skewX(-12deg) translateX(-40vw) scale(1.4); } }
+@keyframes card-out { to { opacity: 0; transform: skewX(-12deg) translateX(-30vw); } }
+@keyframes chroma { 50% { text-shadow: 3px 0 0 #ff2d3d, -3px 0 0 #2de0ff, 5px 5px 0 #15131f; translate: 2px -1px; } }
 @media (prefers-reduced-motion: reduce) {
   .skill-impact, .skill-lines { display: none; }
   .skill-card, .skill-name { animation: none !important; }
