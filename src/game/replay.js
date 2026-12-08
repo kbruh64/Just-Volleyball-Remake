@@ -4,6 +4,25 @@ const MAX_FRAMES = 60 * 14 // 14 s of 60 Hz history
 // seconds the replay holds on each touch (real time), like the live hit-stop
 const REPLAY_HOLD = { bump: 0.08, set: 0.07, tip: 0.06, serve: 0.09, spike: 0.12, block: 0.09 }
 
+/** The name a touch earns in the replay, like a special move: [name, tag, tier] (null: not worth a callout) */
+export function moveName(e) {
+  const b = e.b || {}
+  if (e.a === 'block') return ['IRON WALL', 'STUFF BLOCK', 'ultra']
+  if (e.a === 'spike') {
+    if (b.fire) return ['INFERNO SPIKE', 'FIRE', 'ultra']
+    if (b.max) return ['METEOR SPIKE', 'MAX POWER', 'ultra']
+    if (b.grade === 2) return ['THUNDER SPIKE', 'PERFECT', 'big']
+    return ['SPIKE', b.grade === 1 ? 'GOOD' : 'SCRAPPY', 'ok']
+  }
+  if (e.a === 'tip') return ['SNEAKY TIP', 'FEINT', 'ok']
+  if (e.a === 'serve') return b.grade === 2 ? ['CANNON SERVE', 'PERFECT', 'big'] : null
+  if (b.dive) return ['DIVING SAVE', 'NOT ON MY SAND', 'big']
+  if (b.grade === 2) return [{ set: 'GOLDEN SET', pass: 'PERFECT RECEIVE', dig: 'PERFECT DIG' }[e.a] || 'PERFECT TOUCH', 'PERFECT', 'ok']
+  return null
+}
+const TIER_SLOW = { ultra: 0.13, big: 0.18, ok: 0.3 }
+const TIER_HOLD = { ultra: 0.34, big: 0.22, ok: 0.1 }
+
 /**
  * Instant replay: records the ball and every athlete each physics step, plus the
  * sounds and effects that fired, then plays the end of the rally back in slow motion.
@@ -79,13 +98,25 @@ export class Replay {
     const first = this.frames[0].t, last = this.frames[this.frames.length - 1].t
     this.key = Math.min(Math.max(keyT ?? last - 1, first), last)
     this.t0 = Math.max(first, this.key - 1.5)
-    this.t1 = Math.min(last, this.key + 1.0)
+    this.t1 = Math.min(last, this.key + 1.25)
+    // start early enough that the first big move isn't hidden behind the transition wipe
+    for (const e of this.events) {
+      if (e.kind === 'hit' && e.t >= this.t0 && e.t < this.t0 + 0.8 && e.t <= this.t1 && moveName(e)?.[2] !== 'ok') {
+        this.t0 = Math.max(first, Math.min(this.t0, e.t - 0.8))
+        break
+      }
+    }
+    // every touch in the window, with the move it counts as: the director cuts to whoever is about to play it
+    this.hits = this.events.filter((e) => e.kind === 'hit' && e.t >= this.t0 && e.t <= this.t1)
+    for (const h of this.hits) h.move = h.t - this.t0 < 0.45 ? null : moveName(h)
     this.head = this.t0
     this.evIdx = this.events.findIndex((e) => e.t >= this.t0)
     if (this.evIdx < 0) this.evIdx = this.events.length
     this.idx = 0
     this.playing = true
     this.elapsed = 0
+    this.g.replayFocus = -1
+    this.g.replayZoom = 0
     // the ball becomes kinematic so physics keeps stepping (and the mesh keeps syncing) without fighting us
     this.g.ball?.setBodyType(2, true)
     return true
@@ -102,12 +133,31 @@ export class Replay {
     }
   }
 
-  /** Slow-mo ramp: real time on the build-up, 0.3x through the decisive touch. */
+  /** Slow-mo ramp: real time on the build-up, 0.3x through the decisive touch, crawling through each big move. */
   speed() {
     const d = this.head - this.key
-    if (d < -0.25) return 0.9
-    if (d < 0.45) return 0.35
-    return 0.85
+    let r = d < -0.25 ? 0.9 : d < 0.45 ? 0.35 : 0.85
+    for (const h of this.hits) {
+      if (!h.move) continue
+      const e = Math.abs(this.head - h.t)
+      if (e < 0.16) r = Math.min(r, TIER_SLOW[h.move[2]] + e * 1.4)
+    }
+    return r
+  }
+
+  /** who the camera should be on (-1: follow the ball) and how far to zoom in (0..1) */
+  direct() {
+    const g = this.g
+    let focus = -1, zoom = 0
+    const next = this.hits.find((h) => h.t >= this.head - 0.28)
+    if (next && next.t - this.head < 1.3) focus = next.b.pid
+    for (const h of this.hits) {
+      if (!h.move) continue
+      const d = (this.head - h.t) / (h.move[2] === 'ultra' ? 0.3 : 0.22)
+      zoom = Math.max(zoom, Math.exp(-d * d) * (h.move[2] === 'ok' ? 0.55 : 1))
+    }
+    g.replayFocus = focus
+    g.replayZoom = zoom
   }
 
   update(dt) {
@@ -133,8 +183,18 @@ export class Replay {
         if (REPLAY_HOLD[e.a]) this.g.hitstop = Math.max(this.g.hitstop || 0, REPLAY_HOLD[e.a])
         this.rawPlay(e.a, { ...o, rate: (o.rate || 1) * (rate < 0.5 ? 0.72 : 0.92), throttle: 0 })
       } else if (e.kind === 'fx' && this.rawSpawn) this.rawSpawn(e.a, e.b, e.c)
+      else if (e.kind === 'hit' && e.move) {
+        // the special-move moment: freeze, impact frame, name callout
+        const [name, tag, tier] = e.move
+        const p = this.g.players[e.b.pid]
+        this.g.hitstop = Math.max(this.g.hitstop || 0, TIER_HOLD[tier])
+        if (tier !== 'ok') { this.g.kick = 1; this.g.shake = Math.max(this.g.shake, tier === 'ultra' ? 0.7 : 0.35) }
+        this.g.ui({ replayFx: { id: Math.random(), name, tag, tier, who: p?.name || '', team: e.b.team ?? p?.team ?? 0 } })
+        if (tier === 'ultra') this.rawPlay('meme_boom', { vol: 0.55, rate: 1.25, throttle: 0 })
+      }
     }
     this.silent = false
+    this.direct()
     return false
   }
 

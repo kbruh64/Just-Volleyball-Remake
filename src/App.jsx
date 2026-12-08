@@ -15,6 +15,8 @@ import { GameLoop } from './scene/GameLoop'
 import { Hud } from './ui/Hud'
 import { Menus } from './ui/Menus'
 import { NowPlaying } from './ui/NowPlaying'
+import { Meme } from './ui/Meme'
+import { MemeCam } from './scene/MemeCam'
 import { game } from './game/match'
 import { G } from './game/constants'
 
@@ -52,11 +54,13 @@ export default function App() {
           <Bubbles />
           <Shockwaves />
           <FX />
+          <MemeCam />
         </Suspense>
       </Canvas>
       <Hud />
       <Menus />
       <NowPlaying />
+      <Meme />
     </>
   )
 }

@@ -11,6 +11,8 @@ const _v = new THREE.Vector3()
 const _ray = new THREE.Raycaster()
 const _ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)
 const _hit = new THREE.Vector3()
+const _w = new THREE.Vector3()
+const _bl = new THREE.Vector3()
 
 /** Runs the match simulation, handles pause/hit-stop and drives the broadcast camera. */
 export function GameLoop() {
@@ -19,6 +21,7 @@ export function GameLoop() {
   const acc = useRef(0)
   const celebrating = useRef(false)
   const replayCam = useRef(false)
+  const shot = useRef({ focus: -2, side: 1, n: 0 })
   const { step } = useRapier()
   const STEP = 1 / 60
   const baseFov = useRef(42)
@@ -89,19 +92,48 @@ export function GameLoop() {
       camPos.current.set(Math.cos(a) * -19, 7 + Math.sin(t * 0.2) * 1.2, Math.sin(a) * 12)
       look.current.lerp(new THREE.Vector3(0, 1.2, 0), 0.05)
     } else if (game.state === 'replay') {
-      // replay: low cinematic orbit around the ball
-      const cut = !replayCam.current
+      // replay director: a hero shot on whoever is about to play the ball, low and close, then a chase cam
+      // that rides the ball into the sand. A new subject is a hard cut, like a real broadcast.
+      const first = !replayCam.current
       replayCam.current = true
       celebrating.current = true
-      const bx = THREE.MathUtils.clamp(b.x, -9, 9), bz = THREE.MathUtils.clamp(b.z, -5, 5)
-      const a = 0.3 + game.stateT * 0.06
-      const by = Math.min(Math.max(0.5, b.y), 4.5)
-      const target = _v.set(bx * 0.8 - Math.sin(a) * 10, 2.8, bz * 0.5 + Math.cos(a) * 10 + 1.5)
-      if (cut) camPos.current.copy(target)
-      else camPos.current.lerp(target, 1 - Math.exp(-2.5 * dt))
-      const lookT = new THREE.Vector3(bx * 0.9, 1.1 + by * 0.3, bz * 0.8)
-      if (cut) look.current.copy(lookT)
-      else look.current.lerp(lookT, 1 - Math.exp(-6 * dt))
+      const sh = shot.current
+      const focus = game.replayFocus ?? -1
+      const zoom = game.replayZoom || 0
+      const cut = first || focus !== sh.focus
+      if (cut) { sh.focus = focus; sh.n++; sh.side = sh.n % 2 ? 1 : -1 }
+      const by = Math.min(Math.max(0.4, b.y), 6)
+      _bl.set(THREE.MathUtils.clamp(b.x, -11, 11), by, THREE.MathUtils.clamp(b.z, -7, 7))
+      const p = focus >= 0 ? game.players[focus] : null
+      if (p) {
+        const fx = Math.sin(p.facing), fz = Math.cos(p.facing)
+        // side-on to the player, a little in front of them, orbiting slowly; closer as the move lands
+        const orbit = game.stateT * 0.12 * sh.side
+        const px = fz * sh.side, pz = -fx * sh.side
+        const ox = px * Math.cos(orbit) - pz * Math.sin(orbit), oz = px * Math.sin(orbit) + pz * Math.cos(orbit)
+        const dist = 4.6 - zoom * 1.1
+        const target = _v.set(p.pos.x + ox * dist + fx * 1.6, Math.max(0.6, p.y + 1.0), p.pos.z + oz * dist + fz * 1.6)
+        // stay on the player's side of the net so it never fills the frame
+        const sideX = p.pos.x < 0 ? -1 : 1
+        target.x = sideX * Math.max(0.6, target.x * sideX)
+        if (cut) camPos.current.copy(target)
+        else camPos.current.lerp(target, 1 - Math.exp(-5 * dt))
+        // look between the chest and the ball, so the touch is in frame
+        const lookT = _w.set(p.pos.x, p.y + 1.45, p.pos.z).lerp(_bl, 0.3 - zoom * 0.12)
+        if (cut) look.current.copy(lookT)
+        else look.current.lerp(lookT, 1 - Math.exp(-8 * dt))
+      } else {
+        // chase: behind the ball's flight, a bit to the side and above
+        const v = game.ballVel
+        const hv = Math.hypot(v.x, v.z) || 1
+        const dx = v.x / hv, dz = v.z / hv
+        const target = _v.set(_bl.x - dx * 3.8 + dz * 1.5 * sh.side, Math.max(0.9, by + 1.3), _bl.z - dz * 3.8 - dx * 1.5 * sh.side)
+        if (cut) camPos.current.copy(target)
+        else camPos.current.lerp(target, 1 - Math.exp(-4 * dt))
+        const lookT = _w.set(_bl.x + dx * 1.5, Math.max(0.3, by - 0.3), _bl.z + dz * 1.5)
+        if (cut) look.current.copy(lookT)
+        else look.current.lerp(lookT, 1 - Math.exp(-7 * dt))
+      }
     } else if (game.state === 'dead' && game.stateT > 0.45 && game.stateT < 2.0 && game.rallyWinner !== undefined) {
       // celebration close-up on the team that won the point (from the net side, so we see their faces)
       const [p1, p2] = game.teams[game.rallyWinner]
@@ -147,8 +179,11 @@ export function GameLoop() {
       camPos.current.set(...window.__camOverride.pos)
       look.current.set(...window.__camOverride.look)
     }
-    const wantFov = s.camMode === 'follow' && (s.screen === 'playing' || s.screen === 'paused') && game.state !== 'replay' ? 55 : 42
-    baseFov.current += (wantFov - baseFov.current) * (1 - Math.exp(-4 * dt))
+    const inReplay = game.state === 'replay'
+    // replays zoom: a long lens, snapping tighter on each big move
+    const wantFov = inReplay ? 42 - (game.replayZoom || 0) * 11
+      : s.camMode === 'follow' && (s.screen === 'playing' || s.screen === 'paused') ? 55 : 42
+    baseFov.current += (wantFov - baseFov.current) * (1 - Math.exp(-(inReplay ? 12 : 4) * dt))
     // camera kick: a quick punch-in on hard hits that springs back
     game.kick = Math.max(0, (game.kick || 0) - dt * 3.2)
     const kick = game.kick * game.kick

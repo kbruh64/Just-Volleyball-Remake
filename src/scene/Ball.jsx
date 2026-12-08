@@ -104,12 +104,14 @@ export function BallExtras() {
     // ribbon trail
     for (let i = N - 1; i > 0; i--) hist[i].copy(hist[i - 1])
     hist[0].set(t.x, t.y, t.z)
+    // the ball teleports when a replay starts or ends: restart the ribbon instead of streaking across the court
+    if ((game.state === 'replay') !== trail.wasReplay) { trail.wasReplay = game.state === 'replay'; for (const h of hist) h.copy(hist[0]) }
     const pos = geo.attributes.position.array
     for (let i = 0; i < N; i++) {
       const a = hist[i], nb = hist[Math.min(N - 1, i + 1)]
       side.subVectors(a, nb)
       toCam.subVectors(camera.position, a)
-      side.cross(toCam).normalize().multiplyScalar(BALL_R * 0.85 * (1 - i / N))
+      side.cross(toCam).normalize().multiplyScalar(BALL_R * (game.state === 'replay' ? 1.3 : 0.85) * (1 - i / N))
       pos[i * 6] = a.x + side.x; pos[i * 6 + 1] = a.y + side.y; pos[i * 6 + 2] = a.z + side.z
       pos[i * 6 + 3] = a.x - side.x; pos[i * 6 + 4] = a.y - side.y; pos[i * 6 + 5] = a.z - side.z
     }
@@ -119,7 +121,9 @@ export function BallExtras() {
     const speed = Math.hypot(v.x, v.y, v.z)
     const onFire = !!game.rally?.fire
     mat.uniforms.uColor.value.set(onFire ? '#ff6a1a' : '#ffffff')
-    mat.uniforms.uOpacity.value = onFire ? 0.95 : THREE.MathUtils.clamp((speed - 9) / 10, 0, 0.75)
+    // in replays the trail is always on, so the ball's whole path reads in slow motion
+    const rp = game.state === 'replay'
+    mat.uniforms.uOpacity.value = onFire ? 0.95 : Math.max(rp ? 0.55 : 0, THREE.MathUtils.clamp((speed - 9) / 10, 0, 0.75))
   })
 
   return (

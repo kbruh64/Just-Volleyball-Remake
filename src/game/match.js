@@ -7,6 +7,7 @@ import { input } from './input'
 import { audio } from './audio'
 import { useGame } from '../store'
 import { Replay } from './replay'
+import { pickMeme, MEMES } from './memes'
 
 const rand = (a, b) => a + Math.random() * (b - a)
 const randn = () => {
@@ -96,6 +97,7 @@ export class Match {
     for (const pl of this.players || []) pl.stats = { spikes: 0, kills: 0, blocks: 0, aces: 0, perfects: 0, errors: 0, digs: 0 }
     this.mvp = null
     this.streak = 0
+    this.run = [0, 0]
     this.slowmo = 0
     this.kick = 0
     this.shocks = []
@@ -105,7 +107,7 @@ export class Match {
     this.phase = ['defend', 'defend']
     this.phaseVersion = [-1, -1]
     this.human = demo ? null : this.players[0]
-    this.players.forEach((p) => { p.human = false; p.mood = null; p.action = null; p.input = null; p.remote = false; p.mk = null; p.lastHint = null; p.charging = false })
+    this.players.forEach((p) => { p.mm = {}; p.memeT = -99; p.human = false; p.mood = null; p.action = null; p.input = null; p.remote = false; p.mk = null; p.lastHint = null; p.charging = false })
     if (this.human) { this.human.human = true; this.human.mk = this.markers }
     // online: a second human whose controls arrive over the network
     if (this.remote && !demo) {
@@ -301,7 +303,7 @@ export class Match {
         this.markers.spike = null
         this.markers.cue = null
         this.replayEnd = 0
-        this.ui({ replay: true, banner: null, hint: null })
+        this.ui({ replay: true, banner: null, hint: null, replayFx: null })
         audio.play('replay', { vol: 0.8 })
         return
       }
@@ -780,6 +782,7 @@ export class Match {
         a.done = true
         if (p.human && this.ballPos.distanceTo(p.pos) < 3) {
           this.feedback('MISS', 'bad', '', p)
+          p.mm.whiff = true
           audio.play('ooh', { vol: 0.6 })
         }
       }
@@ -1159,6 +1162,12 @@ export class Match {
     // hit-stop on every touch: the world holds for a few frames while the arm finishes into the ball,
     // so the ball leaves the hand instead of being knocked away by nothing
     this.hitstop = Math.max(this.hitstop || 0, HIT_STOP[kind] || 0.05)
+    this.replay.onEvent('hit', kind, { pid: p.id, team: p.team, grade, max: kind === 'spike' && !!this.rally.maxPower, fire: kind === 'spike' && !!this.rally.fire, dive: p.action?.type === 'dive' })
+    if (p.human && p.mm) {
+      if (kind === 'spike' || kind === 'tip') p.mm.spiked = true
+      if (kind === 'dig' && p.action?.type === 'dive') p.mm.dive = true
+      if (grade === 2 && this.streak >= 2) p.mm.cook = true // streak counts this touch just below
+    }
     if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
       audio.play('spike', { vol: kind === 'spike' ? 1 : 0.8, pan })
       if (kind === 'spike') this.fx?.spawn('wham', bp, { scale: grade === 2 ? 0.02 : 0.016 })
@@ -1223,6 +1232,7 @@ export class Match {
       this.rally.version++
       this.rally.eventT = this.time
       this.addStat(p, 'blocks')
+      this.replay.onEvent('hit', 'block', { pid: p.id, team: p.team, grade: 2 })
       this.ui({ touches: 0, touchTeam: p.team })
       audio.play('block', { pan: this.ballPos.z / 8 })
       this.fx?.spawn('blockpow', this.ballPos, { scale: 0.018 })
@@ -1299,6 +1309,8 @@ export class Match {
       else this.stats[1 - winner].errors++
     }
     this.longestRally = Math.max(this.longestRally, this.rally.contacts)
+    this.run[winner]++
+    this.run[1 - winner] = 0
     this.lastReason = reason
     this.wipeSent = false
     this.lastWasFire = !!this.rally.fire
@@ -1348,6 +1360,7 @@ export class Match {
         banner: { text: reason, team: winner, id: Math.random() },
         hint: null,
       })
+      this.memes(winner, reason, c)
     }
     this.pushUi()
   }
@@ -1408,6 +1421,55 @@ export class Match {
         : ph === 'defend' && h.role === 'blocker' && this.phase[1 - h.team] === 'attack' ? 'block' : null
       if (want !== h.lastHint) { h.lastHint = want; this.toHuman(h, { hint: want }) }
     } else if (h.lastHint) { h.lastHint = null }
+  }
+
+  // ------------------------------------------------------------------ meme mode
+  /** what this rally meant for each human, as a meme key (null: nothing worth a meme) */
+  memeKey(h, winner, reason, at) {
+    const lp = this.rally.lastPlayer
+    const mm = h.mm || {}
+    const near = at && Math.hypot(at.x - h.pos.x, at.z - h.pos.z) < 2.6
+    if (this.over) return h.team === this.winner ? 'win' : 'lose'
+    if (winner === h.team) {
+      if (lp === h && /ACE/.test(reason)) return 'myAce'
+      if (lp === h && /KILL/.test(reason)) return this.lastWasMax || this.lastWasFire ? 'myKillMax' : 'myKill'
+      if (lp === h && /STUFF/.test(reason)) return 'myBlock'
+      if (mm.dive) return 'diveSave'
+      if (mm.cook) return 'cooking'
+      if (this.rally.contacts >= 12) return 'longRally'
+      if (lp && lp.team !== h.team && /OUT|NET|HITS|ANTENNA/.test(reason)) return 'oppError'
+      return null
+    }
+    if (mm.whiff) return 'whiff'
+    if (lp === h) {
+      if (/HITS/.test(reason)) return 'fourHits'
+      if (/NET|ANTENNA/.test(reason)) return 'net'
+      if (/OUT/.test(reason)) return 'out'
+    }
+    if (/STUFF/.test(reason) && mm.spiked) return 'blocked'
+    if (/ACE/.test(reason) && (near || this.phase[h.team] === 'receive')) return 'gotAced'
+    if (/KILL/.test(reason) && near) return 'spikedOn'
+    if (/DROPPED/.test(reason) && near) return 'dropped'
+    if (lp && lp === h.partner && /OUT|NET|HITS|ANTENNA/.test(reason)) return 'partnerError'
+    if (this.run[1 - h.team] >= 4) return 'downBad'
+    if (this.rally.contacts >= 12) return 'longRally'
+    return null
+  }
+
+  memes(winner, reason, at) {
+    const lp = this.rally.lastPlayer
+    for (const h of this.humans) {
+      const key = this.memeKey(h, winner, reason, at)
+      h.mm = {}
+      if (!key) continue
+      const big = key === 'win' || key === 'lose'
+      // not every time, and never back to back: a meme is funnier when you don't see it coming
+      if (!big && (this.time - h.memeT < 9 || Math.random() > MEMES[key].chance)) continue
+      h.memeT = this.time
+      const opp = lp && lp.team !== h.team ? lp : this.teams[1 - h.team][Math.floor(Math.random() * 2)]
+      const m = pickMeme(key, { NAME: h.name, OPP: opp?.name, PAL: h.partner?.name })
+      if (m) this.toHuman(h, { memeReq: { ...m, id: Math.random(), pid: h.id, big } })
+    }
   }
 
   get humans() { return this.players.filter((p) => p.human) }

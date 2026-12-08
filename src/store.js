@@ -13,7 +13,7 @@ export const DEFAULT_LOOK = {
 
 // everything here is remembered between visits
 const PERSIST = ['difficulty', 'pointsToWin', 'music', 'sfx', 'speed', 'replays', 'autoMove', 'court', 'ball',
-  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode', 'soundtrack']
+  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode', 'soundtrack', 'meme']
 
 export const useGame = create((set) => ({
   screen: 'title', // title | playing | paused | over
@@ -23,6 +23,9 @@ export const useGame = create((set) => ({
   soundtrack: 2,
   music: saved.soundtrack === 2 ? (saved.music ?? true) : true,
   sfx: saved.sfx ?? true,
+  meme: saved.meme ?? false, // meme mode: captioned screenshots that hype or roast you
+  memeReq: null,
+  memeCard: null,
   speed: saved.speed || 'normal', // chill | normal | turbo
   replays: saved.replays || 'big', // off | big | all
   autoMove: saved.autoMove ?? true,

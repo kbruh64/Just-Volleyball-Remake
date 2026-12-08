@@ -38,6 +38,7 @@ export function Hud() {
   const replay = useGame((s) => s.replay)
   const wipe = useGame((s) => s.wipe)
   const flash = useGame((s) => s.flash)
+  const replayFx = useGame((s) => s.replayFx)
   const myTeam = useGame((s) => s.myTeam)
   const netState = useGame((s) => s.net)
   if (screen === 'title' || screen === 'custom') return null
@@ -50,6 +51,15 @@ export function Hud() {
           <div className="bar bottom" />
           <div className="replay-tag"><span className="rec" /> INSTANT REPLAY</div>
           <div className="replay-skip"><kbd>J</kbd> skip</div>
+          <Popup data={replayFx} className={'skill ' + (replayFx?.tier || 'ok') + ' team' + (replayFx?.team ?? 0)} ms={replayFx?.tier === 'ok' ? 1100 : 1500}>
+            {replayFx?.tier !== 'ok' && <div className="skill-impact" />}
+            <div className="skill-lines" />
+            <div className="skill-card">
+              <div className="skill-tag">{replayFx?.tag}</div>
+              <div className="skill-name" data-text={replayFx?.name}>{replayFx?.name}</div>
+              <div className="skill-who">{replayFx?.who}</div>
+            </div>
+          </Popup>
         </div>
       )}
       <div className="scoreboard">

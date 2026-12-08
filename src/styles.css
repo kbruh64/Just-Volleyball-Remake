@@ -371,3 +371,74 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
 .now-playing:hover .np-skip { opacity: 1; }
 @keyframes np-bob { 50% { transform: translateY(-2px) rotate(-8deg); } }
 @media (prefers-reduced-motion: reduce) { .now-playing { transition: none; } .np-note { animation: none; } }
+
+/* ---------------------------------------------------------------- meme mode */
+.meme { position: fixed; right: 3vw; top: 34%; width: min(420px, 40vw); z-index: 35; pointer-events: none;
+  transform: rotate(var(--tilt)); animation: meme-in .42s .5s cubic-bezier(.2, 1.6, .4, 1) both; }
+.meme.big { left: 50%; top: 50%; width: min(560px, 70vw); transform: translate(-50%, -50%) rotate(var(--tilt)); animation-name: meme-in-big; animation-delay: .3s; }
+.meme-pic { position: relative; border: 5px solid #fff; outline: 4px solid #15131f; box-shadow: 10px 10px 0 #15131f; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.meme-pic img { display: block; width: 100%; height: 100%; object-fit: cover; animation: meme-zoom 4s ease-out both; }
+.meme.roast .meme-pic img { filter: contrast(1.4) saturate(2.1) brightness(.96) hue-rotate(-8deg); }
+.meme.roast { animation: meme-in .42s .5s cubic-bezier(.2, 1.6, .4, 1) both, meme-shake .5s .92s 2 linear; }
+.meme.hype .meme-pic { border-color: #ffd21f; box-shadow: 10px 10px 0 #15131f, 0 0 40px 8px rgba(255, 210, 31, .65); }
+.meme.hype .meme-pic img { filter: saturate(1.35) brightness(1.08); }
+.meme.chaos .meme-pic img { filter: hue-rotate(40deg) saturate(1.6); animation: meme-zoom 4s ease-out both, meme-wobble .7s ease-in-out infinite alternate; }
+.meme-top, .meme-bottom { position: absolute; left: 4%; right: 4%; text-align: center; color: #fff; line-height: 1.02;
+  font-family: Impact, 'Anton', 'Arial Black', 'Haettenschweiler', sans-serif; font-weight: 900; font-size: clamp(20px, 2.7vw, 36px);
+  text-transform: uppercase; letter-spacing: .5px; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill;
+  text-shadow: 0 0 6px rgba(0, 0, 0, .6); overflow-wrap: anywhere; }
+.meme.big .meme-top, .meme.big .meme-bottom { font-size: clamp(26px, 3.6vw, 48px); }
+.meme-top { top: 3%; animation: meme-text .3s .65s both; }
+.meme-bottom { bottom: 4%; animation: meme-text .3s 1.05s both; }
+.meme-circle { position: absolute; aspect-ratio: 1; transform: translate(-50%, -50%) rotate(-12deg); border: 5px solid #ff1f1f; border-radius: 50%;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, .35); animation: meme-circle .35s 1.2s cubic-bezier(.2, 1.8, .4, 1) both; }
+.meme-rays { position: absolute; inset: -50%; background: repeating-conic-gradient(rgba(255, 220, 60, .22) 0 10deg, transparent 10deg 20deg);
+  mix-blend-mode: screen; animation: meme-spin 6s linear infinite; }
+@keyframes meme-in { from { opacity: 0; transform: rotate(calc(var(--tilt) - 25deg)) scale(.2); } }
+@keyframes meme-in-big { from { opacity: 0; transform: translate(-50%, -50%) rotate(calc(var(--tilt) + 30deg)) scale(.15); } }
+@keyframes meme-zoom { from { transform: scale(1); } to { transform: scale(1.18); } }
+@keyframes meme-shake { 0%, 100% { translate: 0 0; } 25% { translate: -7px 3px; } 50% { translate: 6px -4px; } 75% { translate: -4px -2px; } }
+@keyframes meme-wobble { from { rotate: -2deg; } to { rotate: 2deg; } }
+@keyframes meme-text { from { opacity: 0; transform: scale(2.2); } }
+@keyframes meme-circle { from { opacity: 0; transform: translate(-50%, -50%) rotate(-12deg) scale(2.5); } }
+@keyframes meme-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .meme, .meme-pic img, .meme-rays, .meme-top, .meme-bottom, .meme-circle { animation: none !important; }
+}
+
+/* ---------------------------------------------------------------- replay special moves */
+.skill { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* impact frame: two frames of inverted, crushed colour, then a white pop, like a hand-drawn hit */
+.skill-impact { position: absolute; inset: 0; animation: impact .2s steps(1) both; }
+@keyframes impact {
+  0% { backdrop-filter: invert(1) grayscale(1) contrast(4); background: transparent; }
+  40% { backdrop-filter: invert(1) contrast(3) hue-rotate(180deg); background: rgba(255, 40, 40, .25); }
+  70% { backdrop-filter: none; background: rgba(255, 255, 255, .7); }
+  100% { backdrop-filter: none; background: transparent; }
+}
+.skill-lines { position: absolute; inset: -20%;
+  background: repeating-conic-gradient(from 3deg, transparent 0deg 4deg, rgba(255, 255, 255, .9) 4deg 4.7deg, transparent 4.7deg 9deg, rgba(255, 255, 255, .55) 9deg 9.4deg, transparent 9.4deg 13deg);
+  -webkit-mask: radial-gradient(circle, transparent 30%, #000 62%); mask: radial-gradient(circle, transparent 30%, #000 62%);
+  animation: lines-jit .08s steps(1) infinite, lines-out 1.2s ease-out both; }
+.skill.ultra .skill-lines { background-color: rgba(20, 0, 0, .25); filter: drop-shadow(0 0 6px #ff5a1f); }
+@keyframes lines-jit { 0% { transform: rotate(0deg) scale(1); } 50% { transform: rotate(2.5deg) scale(1.04); } }
+@keyframes lines-out { 0% { opacity: 1; } 55% { opacity: .85; } 100% { opacity: 0; } }
+.skill-card { position: absolute; left: 0; right: 0; bottom: calc(9vh + 7%); display: flex; flex-direction: column; align-items: flex-start;
+  padding-left: 5vw; transform: skewX(-12deg); animation: card-in .16s cubic-bezier(.2, 1.4, .4, 1) both, card-out .3s ease-in both; animation-delay: .1s, 1.1s; }
+.skill.ok .skill-card { animation-delay: 0s, .8s; }
+.skill-tag { font-weight: 900; font-size: 15px; letter-spacing: 6px; color: #15131f; background: #fff; padding: 3px 12px; border: 3px solid #15131f; margin-bottom: 4px; }
+.skill-name { position: relative; font-weight: 900; font-style: italic; font-size: clamp(40px, 8vw, 104px); line-height: .95; letter-spacing: 2px;
+  color: #ffd21f; -webkit-text-stroke: 4px #15131f; paint-order: stroke fill; text-shadow: 8px 8px 0 #15131f; white-space: nowrap; }
+.skill.team1 .skill-name { color: #4fffe5; }
+.skill.ultra .skill-name { color: #fff; text-shadow: -5px 0 0 #ff2d3d, 5px 0 0 #2de0ff, 9px 9px 0 #15131f; animation: chroma .1s steps(2) 6; }
+.skill.ok .skill-name { font-size: clamp(30px, 5vw, 64px); }
+.skill-who { margin-top: 6px; font-weight: 900; font-size: 20px; letter-spacing: 5px; color: #fff; -webkit-text-stroke: 1.5px #15131f; paint-order: stroke fill; }
+.skill.team0 .skill-tag { background: #ff5a4e; color: #fff; }
+.skill.team1 .skill-tag { background: #1fb5a6; color: #fff; }
+@keyframes card-in { from { opacity: 0; transform: skewX(-12deg) translateX(-60vw) scale(1.6); } }
+@keyframes card-out { to { opacity: 0; transform: skewX(-12deg) translateX(40vw); } }
+@keyframes chroma { 50% { text-shadow: 5px 0 0 #ff2d3d, -5px 0 0 #2de0ff, 9px 9px 0 #15131f; translate: 3px -2px; } }
+@media (prefers-reduced-motion: reduce) {
+  .skill-impact, .skill-lines { display: none; }
+  .skill-card, .skill-name { animation: none !important; }
+}

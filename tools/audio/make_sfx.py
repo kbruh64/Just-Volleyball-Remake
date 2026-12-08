@@ -247,6 +247,69 @@ def replay_swish(dur=0.7):
     return mix(tone + air(dur, 300, 5000, rise=False) * 0.9, np.concatenate([np.zeros(int(SR * (dur - 0.05))), ui_tick(900, 0.05)]))
 
 
+# ------------------------------------------------------------------ meme mode stingers (all synthesized, original)
+def saw(f, t):
+    ph = np.cumsum(np.broadcast_to(f, t.shape)) / SR
+    return 2 * (ph % 1) - 1
+
+
+def meme_boom(dur=1.4):
+    """a huge, slightly blown-out sub drop with a body thump and a long rumble."""
+    t = t_axis(dur)
+    f = 62 * (0.6 ** (t / dur)) + 8 * np.exp(-t * 30)
+    sub = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * 2.2)
+    click = lp(noise(dur), 900) * np.exp(-t * 60) * 0.6
+    y = np.tanh((sub + click) * 3.2)
+    return reflections(lp(y, 2200), taps=((0.06, 0.25), (0.13, 0.15), (0.21, 0.08)))
+
+
+def meme_horn(blasts=(0.0, 0.17, 0.34), lens=(0.13, 0.13, 0.55)):
+    """party air horn: detuned saw chord, three blasts, the last one long."""
+    out = np.zeros(int(SR * (blasts[-1] + lens[-1] + 0.3)))
+    for st, ln in zip(blasts, lens):
+        t = t_axis(ln)
+        bend = 1 + 0.03 * np.minimum(1, t / 0.03) - 0.02 * (t / ln) ** 2
+        y = sum(saw(fr * bend, t) for fr in (415, 420, 523, 527, 311)) / 5
+        y = np.tanh(bp(y, 250, 4200) * 4) * np.minimum(1, t / 0.008) * np.minimum(1, (ln - t) / 0.03)
+        i = int(st * SR)
+        out[i:i + len(y)] += y
+    return reflections(out)
+
+
+def meme_sad():
+    """four descending trombone-ish notes, the last one wobbling sadly."""
+    notes = [(233.1, 0.0, 0.34), (220.0, 0.38, 0.34), (207.7, 0.76, 0.34), (196.0, 1.14, 1.0)]
+    out = np.zeros(int(SR * 2.4))
+    for f0, st, ln in notes:
+        t = t_axis(ln)
+        vib = 1 + (0.025 * np.sin(2 * np.pi * 5.5 * t) * np.minimum(1, t / 0.25) if ln > 0.5 else 0)
+        y = saw(f0 * vib, t)
+        # the "wah": the filter opens and closes on every note like a plunger mute
+        e = np.minimum(1, t / 0.05) * np.minimum(1, (ln - t) / 0.08)
+        bright = 500 + 1600 * np.sin(np.pi * np.clip(t / ln, 0, 1)) ** 0.7
+        lo = lp(y, 700) * (1 - bright / 2100) + lp(y, 2200) * (bright / 2100)
+        i = int(st * SR)
+        out[i:i + len(y)] += np.tanh(lo * 1.5) * e
+    return reflections(out)
+
+
+def meme_scratch(dur=0.55):
+    """record scratch: the needle drags back and forth over a beat."""
+    t = t_axis(dur)
+    # speed of the "record": forward, hard back, forward
+    sp = np.interp(t, [0, 0.1, 0.22, 0.34, 0.55], [1.0, -1.6, 1.3, -0.6, 0.0])
+    f = 300 + 1800 * np.abs(sp)
+    tone = np.sin(2 * np.pi * np.cumsum(f) / SR) * 0.4
+    grit = bp(noise(dur), 900, 6000) * (0.25 + 0.75 * np.abs(sp))
+    y = (tone + grit) * np.minimum(1, (dur - t) / 0.06)
+    return np.tanh(y * 1.8)
+
+
+def meme_ding():
+    """bright 'nailed it' ding with a sparkle on top."""
+    return mix(chime((0, 12), 0.0, 1318, 1.2, bell=0.4), np.pad(chime((7, 12, 19, 24), 0.035, 2093, 0.6) * 0.45, (int(0.06 * SR), 0)))
+
+
 def make_effects():
     E = {}
     V = {}  # variants: name -> list of signals (first one is the base name)
@@ -280,6 +343,14 @@ def make_effects():
     E["charge_full"] = chime((0, 12, 19), 0.03, 1568, 0.45, bell=0.3)
     E["fire"] = fire_roar(1.0)
     E["replay"] = replay_swish(0.7)
+    # meme stingers draw no numbers from the shared generator, so adding them leaves every other sound unchanged
+    state = rng.bit_generator.state
+    E["meme_boom"] = meme_boom()
+    E["meme_horn"] = meme_horn()
+    E["meme_sad"] = meme_sad()
+    E["meme_scratch"] = meme_scratch()
+    E["meme_ding"] = meme_ding()
+    rng.bit_generator.state = state
     return E, V
 
 
@@ -361,7 +432,8 @@ REAL = make_real(EFFECTS, VARIANTS)
 # per-effect loudness targets (dBFS RMS) - hits are loud, ambience quieter
 TARGET_DB = {"cheer": -20, "cheer_big": -18, "aww": -22, "ooh": -22, "sand": -24, "ballsand": -21, "ui": -26, "ui_ok": -24,
              "jump": -26, "dive": -23, "net": -22, "whistle": -19, "whistle_long": -19, "beep": -22, "beep_go": -21,
-             "step": -30, "charge": -23, "charge_full": -22, "fire": -17, "replay": -22, "set": -18, "tip": -27}
+             "step": -30, "charge": -23, "charge_full": -22, "fire": -17, "replay": -22, "set": -18, "tip": -27,
+             "meme_boom": -15, "meme_horn": -21, "meme_sad": -21, "meme_scratch": -21, "meme_ding": -22}
 
 
 def master(name, y):

@@ -85,6 +85,26 @@
    "duration": 0.7,
    "onset": 0.0232
   },
+  "meme_boom": {
+   "duration": 1.6254,
+   "onset": 0.05
+  },
+  "meme_horn": {
+   "duration": 0.9868,
+   "onset": 0.0232
+  },
+  "meme_sad": {
+   "duration": 2.2291,
+   "onset": 0.0232
+  },
+  "meme_scratch": {
+   "duration": 0.55,
+   "onset": 0.0232
+  },
+  "meme_ding": {
+   "duration": 0.4876,
+   "onset": 0.05
+  },
   "bump": {
    "duration": 0.1625,
    "onset": 0.0232

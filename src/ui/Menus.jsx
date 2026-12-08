@@ -120,6 +120,7 @@ function Title() {
           <Toggle k="music" label="Music" />
           <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
           <Toggle k="sfx" label="Sound" />
+          <Toggle k="meme" label="😂 Meme mode" />
         </div>
         <div className="row">
           <button className="big" onClick={start}>PLAY</button>
@@ -163,6 +164,7 @@ function Pause() {
           <Toggle k="music" label="Music" />
           <button className="chip" onClick={() => audio.nextSong()}>⏭ Next song</button>
           <Toggle k="sfx" label="Sound" />
+          <Toggle k="meme" label="😂 Meme mode" />
         </div>
         <button className="chip" onClick={start}>Restart match</button>
         <button className="chip" onClick={toTitle}>Quit to title</button>

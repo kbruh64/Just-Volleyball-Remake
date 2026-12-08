@@ -25,7 +25,7 @@ function restoreCpuTeam() {
   for (const i of [2, 3]) { game.players[i].look = { ...LOOKS[i] }; game.players[i].name = LOOKS[i].name }
 }
 // store keys that everyone sees (the host's own hint / feedback / fire meter stay private)
-const SHARED = ['score', 'serving', 'touches', 'touchTeam', 'pointsToWin', 'banner', 'bubbles', 'wipe', 'replay', 'winner', 'stats', 'longestRally', 'mvp']
+const SHARED = ['score', 'serving', 'touches', 'touchTeam', 'pointsToWin', 'banner', 'bubbles', 'wipe', 'replay', 'winner', 'stats', 'longestRally', 'mvp', 'replayFx']
 
 /** Controls of the remote player, fed by network messages, read by the match like the local keyboard. */
 class RemoteInput {
@@ -221,6 +221,7 @@ export const net = {
       t: 's', w: performance.now() / 1000, gt: r3(game.time),
       st: game.state, sT: r3(game.stateT), rw: game.rallyWinner ?? -1, hy: r3(game.hype || 0),
       sh: r3(game.shake || 0), kk: r3(game.kick || 0), lc: r3(game.lastContactT), rf: game.rally?.fire ? 1 : 0,
+      fo: game.state === 'replay' ? game.replayFocus ?? -1 : -1, zo: game.state === 'replay' ? r3(game.replayZoom || 0) : 0,
       b: [r3(b.x), r3(b.y), r3(b.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(v.x), r3(v.y), r3(v.z)],
       p: game.players.map(packPlayer),
       mk: mk ? { landing: game.markers.landing, spike: mk.spike, spikeReady: mk.spikeReady, cue: mk.cue, charge: mk.charge } : null,
@@ -340,6 +341,8 @@ export const net = {
     game.shake = b.sh
     game.kick = Math.max(game.kick || 0, b.kk)
     game.lastContactT = b.lc
+    game.replayFocus = b.fo ?? -1
+    game.replayZoom = L(a.zo || 0, b.zo || 0)
     if (game.rally) game.rally.fire = !!b.rf
     game.over = b.st === 'over'
     const ba = a.b, bb = b.b
