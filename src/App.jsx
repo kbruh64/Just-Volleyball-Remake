@@ -17,6 +17,8 @@ import { Menus } from './ui/Menus'
 import { NowPlaying } from './ui/NowPlaying'
 import { Meme } from './ui/Meme'
 import { MemeCam } from './scene/MemeCam'
+import { ChatBubbles } from './scene/ChatBubbles'
+import { Chat } from './ui/Chat'
 import { game } from './game/match'
 import { G } from './game/constants'
 
@@ -52,6 +54,7 @@ export default function App() {
           <BallExtras />
           <Markers />
           <Bubbles />
+          <ChatBubbles />
           <Shockwaves />
           <FX />
           <MemeCam />
@@ -61,6 +64,7 @@ export default function App() {
       <Menus />
       <NowPlaying />
       <Meme />
+      <Chat />
     </>
   )
 }

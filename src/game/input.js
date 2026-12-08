@@ -23,7 +23,7 @@ let mouseSeen = -1e9
 
 if (typeof window !== 'undefined') {
   window.addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA')) return
     if (!down.has(e.code)) pressed.add(e.code)
     down.add(e.code)
     if (GAME_KEYS.has(e.code) && e.code !== 'Escape') e.preventDefault()
@@ -83,6 +83,11 @@ export const input = {
     return { x, y }
   },
   endFrame() {
+    pressed.clear()
+  },
+  /** forget every held key (e.g. when a text box takes the keyboard) */
+  clear() {
+    down.clear()
     pressed.clear()
   },
 }

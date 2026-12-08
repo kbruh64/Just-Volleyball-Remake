@@ -26,6 +26,8 @@ export const useGame = create((set) => ({
   meme: saved.meme ?? false, // meme mode: captioned screenshots that hype or roast you
   memeReq: null,
   memeCard: null,
+  chat: [], // chat lines this match: { id, pid, name, team, text, quick, cpu, mine, at }
+  chatOpen: false,
   speed: saved.speed || 'normal', // chill | normal | turbo
   replays: saved.replays || 'big', // off | big | all
   autoMove: saved.autoMove ?? true,

@@ -123,6 +123,7 @@ export function Hud() {
         <div><kbd>E</kbd> set &middot; <kbd>Space</kbd> jump / block</div>
         <div><kbd>R-Click</kbd>/<kbd>L</kbd> dive &middot; <kbd>Shift</kbd> strafe</div>
         <div><kbd>C</kbd> camera &middot; <kbd>Esc</kbd> pause</div>
+        <div><kbd>T</kbd> chat &middot; <kbd>1</kbd>-<kbd>6</kbd> quick chat</div>
       </div>
     </div>
   )

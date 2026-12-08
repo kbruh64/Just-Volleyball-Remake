@@ -9,6 +9,7 @@ import { audio } from '../game/audio'
 import { input } from '../game/input'
 import { TEAMS, LOOKS, partnerLook } from '../game/constants'
 import { useGame } from '../store'
+import { chat } from '../game/chat'
 
 const PREFIX = 'spikebeach-v1-'
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
@@ -127,6 +128,7 @@ export const net = {
 
   onHostData(m) {
     if (m.t === 'in') this.remoteInput.receive(m)
+    else if (m.t === 'chat') chat.receive(m)
     else if (m.t === 'hello') {
       this.guestLook = m
       this.startMatch()
@@ -250,6 +252,7 @@ export const net = {
   join(code) {
     this.leave(true)
     this.role = 'guest'
+    chat.guest = true
     this.code = code.trim().toUpperCase()
     this.setStatus('connecting')
     const peer = new Peer({ debug: 1 })
@@ -276,6 +279,9 @@ export const net = {
         this.offset = this.offset === null ? m.recv - m.w : Math.min(this.offset + 0.0005, m.recv - m.w)
         this.snaps.push(m)
         if (this.snaps.length > 40) this.snaps.shift()
+        break
+      case 'chat':
+        chat.receive(m)
         break
       case 'snd':
         audio.play(m.n, m.o || {})
@@ -407,8 +413,12 @@ export const net = {
     }
     this.role = null
     this.status = 'idle'
+    chat.guest = false
     if (!silent) useGame.setState({ net: null, myTeam: 0, lookVersion: useGame.getState().lookVersion + 1 })
   },
 }
+
+// chat lines go to the other player (a no-op while offline)
+chat.out = (m) => net.send({ t: 'chat', pid: m.pid, text: m.text, quick: !!m.quick, cpu: !!m.cpu })
 
 if (typeof window !== 'undefined' && import.meta.env.DEV) window.__net = net

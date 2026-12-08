@@ -8,6 +8,7 @@ import { audio } from './audio'
 import { useGame } from '../store'
 import { Replay } from './replay'
 import { pickMeme, MEMES } from './memes'
+import { chat } from './chat'
 
 const rand = (a, b) => a + Math.random() * (b - a)
 const randn = () => {
@@ -84,6 +85,7 @@ export class Match {
   // ------------------------------------------------------------------ setup
   reset({ demo = false, difficulty = 'normal', pointsToWin = 15, replays = 'big', autoMove = true } = {}) {
     this.demo = demo
+    if (demo) chat.clear()
     this.replayMode = replays
     this.autoMove = autoMove
     this.difficulty = difficulty
@@ -1362,6 +1364,7 @@ export class Match {
         hint: null,
       })
       this.memes(winner, reason, c)
+      chat.onPoint(winner)
     }
     this.pushUi()
   }
@@ -1557,3 +1560,4 @@ export class Match {
 }
 
 export const game = new Match()
+chat.game = game
