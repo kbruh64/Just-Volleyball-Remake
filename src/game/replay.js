@@ -1,6 +1,8 @@
 import { audio } from './audio'
 
 const MAX_FRAMES = 60 * 14 // 14 s of 60 Hz history
+// seconds the replay holds on each touch (real time), like the live hit-stop
+const REPLAY_HOLD = { bump: 0.08, set: 0.07, tip: 0.06, serve: 0.09, spike: 0.12, block: 0.09 }
 
 /**
  * Instant replay: records the ball and every athlete each physics step, plus the
@@ -127,6 +129,8 @@ export class Replay {
       const e = this.events[this.evIdx++]
       if (e.kind === 'snd' && e.a !== 'beep' && e.a !== 'beep_go') {
         const o = e.b || {}
+        // the live hit-stop isn't in the recording: hold the replay on each touch too
+        if (REPLAY_HOLD[e.a]) this.g.hitstop = Math.max(this.g.hitstop || 0, REPLAY_HOLD[e.a])
         this.rawPlay(e.a, { ...o, rate: (o.rate || 1) * (rate < 0.5 ? 0.72 : 0.92), throttle: 0 })
       } else if (e.kind === 'fx' && this.rawSpawn) this.rawSpawn(e.a, e.b, e.c)
     }

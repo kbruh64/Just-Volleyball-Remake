@@ -61,7 +61,8 @@ function packPlayer(p) {
   const a = p.action
   return [r3(p.pos.x), r3(p.pos.z), r3(p.vel.x), r3(p.vel.z), r3(p.y), r3(p.vy), p.airborne ? 1 : 0, p.jumpKind || '',
     r3(p.facing), r3(p.runPhase || 0), a ? a.type : '', a ? r3(a.t) : 0, a ? a.dur : 0, p.mood || '', r3(p.moodT || 0),
-    p.charging ? 1 : 0, r3(p.charge || 0), p.human ? 1 : 0, p.role || '']
+    p.charging ? 1 : 0, r3(p.charge || 0), p.human ? 1 : 0, p.role || '',
+    a && a.hit ? [r3(a.hit[0]), r3(a.hit[1]), r3(a.hit[2]), r3(a.hitT)] : 0]
 }
 
 function unpackPlayer(p, d, prev, k) {
@@ -74,7 +75,8 @@ function unpackPlayer(p, d, prev, k) {
     p.facing = prev[8] + df * k
   } else p.facing = d[8]
   p.runPhase = d[9]
-  p.action = d[10] ? { type: d[10], t: L(11), dur: d[12], done: true } : null
+  const hit = d[19]
+  p.action = d[10] ? { type: d[10], t: L(11), dur: d[12], done: !!hit, hit: hit ? hit.slice(0, 3) : null, hitT: hit ? hit[3] : 0 } : null
   p.mood = d[13] || null; p.moodT = d[14]
   p.charging = !!d[15]; p.charge = d[16]
   p.human = !!d[17]
@@ -128,11 +130,16 @@ export const net = {
     else if (m.t === 'hello') {
       this.guestLook = m
       this.startMatch()
-    } else if (m.t === 'rematch' && game.state === 'over') this.startMatch()
+    } else if (m.t === 'rematch') {
+      // the friend may press it a moment before our match has wrapped up (e.g. during the last replay)
+      if (game.state === 'over') this.startMatch()
+      else if (game.over) this.rematchWanted = true
+    }
   },
 
   /** host: (re)start an online match with both players' looks */
   startMatch() {
+    this.rematchWanted = false
     const s = useGame.getState()
     const slot = this.mode === 'coop' ? 1 : 2
     game.remote = { slot, input: this.remoteInput }
@@ -202,6 +209,7 @@ export const net = {
   /** host: called by the game loop every frame after the simulation steps */
   hostFrame(rawDt) {
     if (this.role !== 'host' || !this.conn || !this.conn.open) return
+    if (this.rematchWanted && game.state === 'over') { this.rematchWanted = false; this.startMatch() }
     this.sendAcc += rawDt
     if (this.sendAcc < 1 / SEND_HZ) return
     this.sendAcc = 0
@@ -290,7 +298,7 @@ export const net = {
         this.offset = null
         this.guestBall(true)
         const s = useGame.getState()
-        useGame.setState({ ...m.shared, lookVersion: s.lookVersion + 1, screen: 'playing', myTeam: game.human.team,
+        useGame.setState({ ...m.shared, lookVersion: s.lookVersion + 1, screen: 'playing', myTeam: game.human.team, rematchAsked: false,
           fire: 0, hint: null, feedback: null, winner: null, mvp: null })
         this.setStatus('playing')
         break
@@ -361,7 +369,10 @@ export const net = {
     this.send({ t: 'in', m: { x: r3(m.x), y: r3(m.y) }, h, c, a: [r3(input.aim.x), r3(input.aim.z), input.aim.valid ? 1 : 0, input.mouseActive() ? 1 : 0] })
   },
 
-  requestRematch() { this.send({ t: 'rematch' }) },
+  requestRematch() {
+    this.send({ t: 'rematch' })
+    useGame.setState({ rematchAsked: true })
+  },
 
   send(m) {
     if (this.conn && this.conn.open) {

@@ -2,7 +2,7 @@ import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useGLTF } from '@react-three/drei'
 import * as THREE from 'three'
-import { PLAYER } from '../game/constants'
+import { PLAYER, IDEAL } from '../game/constants'
 import { toonify } from './toon'
 import { game } from '../game/match'
 
@@ -158,6 +158,15 @@ const POSE_KEYS = ['crouch', 'spine', 'spineY', 'head', 'headY', 'shLx', 'shLz',
 const ARM_KEYS = new Set(['shLx', 'shLz', 'shRx', 'shRz', 'elL', 'elR'])
 const LEG_KEYS = new Set(['hipLx', 'hipLz', 'hipRx', 'hipRz', 'kneeL', 'kneeR', 'crouch', 'legsAir'])
 
+// The swing is timed to the actual contact, which can land anywhere in the hit window:
+// hold the loaded pose until the ball is struck, then play the follow-through from that moment.
+// K = when the pose's own timeline reaches the contact frame.
+function swingClock(a, K) {
+  if (a.hit) return K + (a.t - (a.hitT ?? a.t))
+  if (!a.done) return Math.min(a.t * K / (IDEAL[a.type] || K), K - 0.01)
+  return a.t // a miss just plays through
+}
+
 function targetPose(p, time, P, rig) {
   const a = p.action
   const spd = Math.hypot(p.vel.x, p.vel.z)
@@ -171,6 +180,12 @@ function targetPose(p, time, P, rig) {
   P.kneeL = 0; P.kneeR = 0
   P.hipsY = 0; P.hipsZ = Math.sin(time * 1.3 + p.id * 1.7) * 0.04
   P.pitch = 0; P.lift = 0; P.legsAir = 0
+  if (game.state === 'live' || game.state === 'serve') { // ready bounce on the balls of the feet, arms loose
+    const b = Math.sin(time * 13 + p.id * 2.1)
+    P.crouch += 0.06 + b * 0.05
+    P.lift = Math.max(0, b) * 0.025
+    P.shLx += b * 0.08; P.shRx += b * 0.08
+  }
   P.fast = false
 
   if (!p.airborne && spd > 0.4 && !(a && a.type === 'dive')) {
@@ -235,7 +250,9 @@ function targetPose(p, time, P, rig) {
   }
 
   if (a) {
-    const t = a.t
+    let t = a.t
+    if (a.type === 'bump' || a.type === 'set') t = swingClock(a, 0.14)
+    else if (a.type === 'spike' || a.type === 'serve') t = swingClock(a, 0.16)
     switch (a.type) {
       case 'bump': { // low platform, then the legs (not the arms) lift the ball
         const f = sm((t - 0.12) / 0.16)
@@ -258,15 +275,15 @@ function targetPose(p, time, P, rig) {
       case 'spike':
       case 'serve': {
         const air = p.airborne
-        if (t < 0.14) { // load: hitting elbow high and back, chest turned away, off arm pointing at the ball
-          const k = t / 0.14
+        if (t < 0.12) { // load: hitting elbow high and back, chest turned away, off arm pointing at the ball
+          const k = t / 0.12
           P.shRx = -2.8 - k * 0.35; P.shRz = -0.45; P.elR = -1.9 - k * 0.3
           P.shLx = -2.7 + k * 0.2; P.shLz = 0.3; P.elL = -0.2
           P.spine = -0.3 - k * 0.12; P.spineY = -0.25 - k * 0.25
           if (air) { P.hipLx = 0.2; P.hipRx = 0.35; P.kneeL = 1.2; P.kneeR = 1.45 }
           P.head = -0.3
         } else { // whip: chest unwinds and crunches, arm snaps over and across, legs kick forward (jackknife)
-          const f = sm((t - 0.14) / 0.1)
+          const f = sm((t - 0.12) / 0.11)
           P.shRx = -3.15 + f * 2.95; P.shRz = -0.45 + f * 0.95; P.elR = -0.1 - f * 0.35
           P.shLx = -2.5 + f * 2.3; P.shLz = 0.3; P.elL = -0.4 - f * 1.2
           P.spine = -0.42 + f * 1.2; P.spineY = -0.5 + f * 0.95
@@ -310,6 +327,42 @@ function targetPose(p, time, P, rig) {
 }
 
 // run cycle, in the player's own frame: forward running, backpedalling and the side shuffle all differ
+// Reaching for the ball. The hit counts anywhere inside a generous zone (up to ~2 m away with the
+// easy-mode assist), so around the contact the arms aim at the ball and the body leans and steps to it.
+// fwd/side: where the hands are with no reach (side < 0 = the right, hitting hand); el: elbow bend;
+// arms: 2 = both, 1 = the hitting arm; hold/fade: seconds kept on the ball after contact, then let go
+const REACH = {
+  bump: { fwd: 0.5, side: 0, el: 0, arms: 2, hold: 0.16, fade: 0.25, slide: 0.75, from: 0, to: 0.16 },
+  set: { fwd: 0.2, side: 0, el: -0.35, arms: 2, hold: 0.14, fade: 0.25, slide: 0.7, from: 0, to: 0.16 },
+  spike: { fwd: 0.3, side: -0.22, el: 0, arms: 1, hold: 0.04, fade: 0.12, slide: 0.6, from: 0.08, to: 0.14 },
+  serve: { fwd: 0.3, side: -0.22, el: 0, arms: 1, hold: 0.04, fade: 0.12, slide: 0.3, from: 0.1, to: 0.2 },
+  dive: { fwd: 1.25, side: 0, el: 0, arms: 2, hold: 0.25, fade: 0.3, slide: 0.45, from: 0, to: 0.2 },
+}
+// the cartoon's short arms: fingertips straight up are ~1.95 m above the feet (the rules allow 2.42)
+const HAND_UP = 1.95
+const _T = new THREE.Vector3()
+const _L = new THREE.Vector3()
+
+/** how much this player is reaching right now (0..1), and for what point (written to _T) */
+function reachTarget(p, a, ball) {
+  const cfg = a && REACH[a.type]
+  if (!cfg) return 0
+  if (a.hit) { // after contact: stay on the contact point, then let go
+    _T.set(a.hit[0], a.hit[1], a.hit[2])
+    return 1 - sm((a.t - (a.hitT ?? a.t) - cfg.hold) / cfg.fade)
+  }
+  if (a.done || !ball) return 0
+  _T.set(ball.x, ball.y, ball.z)
+  const d = Math.hypot(ball.x - p.pos.x, ball.z - p.pos.z)
+  const near = 1 - sm((d - 2.0) / 0.9) // only for a ball that is actually coming to us
+  // arms go out to meet the ball as it closes in, so they're already there when it's struck
+  const sf = Math.sin(p.facing), cf = Math.cos(p.facing)
+  const hy = p.y + (a.type === 'bump' ? 0.9 : a.type === 'dive' ? 0.4 : HAND_UP - 0.1)
+  const dh = Math.hypot(ball.x - (p.pos.x + sf * cfg.fwd), ball.y - hy, ball.z - (p.pos.z + cf * cfg.fwd))
+  const close = 1 - sm((dh - 0.35) / 1.3)
+  return Math.max(sm((a.t - cfg.from) / Math.max(0.04, cfg.to - cfg.from)), close) * near
+}
+
 function locomotion(p, out) {
   for (const k of POSE_KEYS) out[k] = 0
   const vx = p.vel.x, vz = p.vel.z
@@ -321,22 +374,22 @@ function locomotion(p, out) {
   if (F < 0) F *= 0.65 // backpedal: shorter steps
   const aF = Math.abs(F), aS = Math.abs(S)
   const s = Math.sin(p.runPhase), c = Math.cos(p.runPhase)
-  out.hipLx = -s * 0.8 * F
-  out.hipRx = s * 0.8 * F
-  out.kneeL = Math.max(0, -c) * 1.3 * aF + Math.max(0, s) * 0.55 * aS + 0.12
-  out.kneeR = Math.max(0, c) * 1.3 * aF + Math.max(0, -s) * 0.55 * aS + 0.12
+  out.hipLx = -s * 0.95 * F
+  out.hipRx = s * 0.95 * F
+  out.kneeL = Math.max(0, -c) * 1.55 * aF + Math.max(0, s) * 0.6 * aS + 0.12
+  out.kneeR = Math.max(0, c) * 1.55 * aF + Math.max(0, -s) * 0.6 * aS + 0.12
   out.hipLz = S * 0.32 * Math.max(0, s) // shuffle: lead leg steps out, trail leg follows
   out.hipRz = S * 0.32 * Math.max(0, -s)
   out.crouch = aS * 0.12 // shuffling stays low
-  out.lift = Math.abs(s) * (0.06 * aF + 0.03 * aS)
-  out.hipsY = -s * 0.12 * F // pelvis and chest counter-rotate
-  out.spineY = s * 0.22 * F
+  out.lift = Math.abs(s) * (0.085 * aF + 0.04 * aS)
+  out.hipsY = -s * 0.16 * F // pelvis and chest counter-rotate
+  out.spineY = s * 0.3 * F
   out.hipsZ = c * 0.05 * aF
   out.head = Math.abs(c) * 0.04 * aF
-  out.shLx = s * 0.85 * F
-  out.shRx = -s * 0.85 * F
-  out.elL = -Math.max(0, -s * F) * 0.45 // the forward arm bends more
-  out.elR = -Math.max(0, s * F) * 0.45
+  out.shLx = s * 1.05 * F
+  out.shRx = -s * 1.05 * F
+  out.elL = -Math.max(0, -s * F) * 0.55 // the forward arm bends more
+  out.elR = -Math.max(0, s * F) * 0.55
   out.shLz = 0.18 * aS
   out.shRz = -0.18 * aS
   return out
@@ -425,7 +478,9 @@ export function Athlete({ player }) {
       for (const n of ['ShoulderL', 'ShoulderR']) j[n]?.scale.setScalar(0.85)
       hipsRestY -= 0.86 * (1 - 0.66)
     }
-    return { j, hipsRestY, leg: chibi ? LEG * 0.66 : LEG, cur: null, tgt: {} }
+    const r = { j, hipsRestY, leg: chibi ? LEG * 0.66 : LEG, cur: null, tgt: {} }
+    if (import.meta.env.DEV && player.id !== 99) (window.__rigs ||= {})[player.id] = r
+    return r
   }, [model])
 
   const group = useRef()
@@ -484,14 +539,46 @@ export function Athlete({ player }) {
     rig.acc = (rig.acc || 0) + (acc - (rig.acc || 0)) * Math.min(1, dt * 6)
     const roll = grounded ? clampN(-rig.turn * spd * 0.016, -0.2, 0.2) : 0
     rig.roll = (rig.roll || 0) + (roll - (rig.roll || 0)) * fk
-    const lean = grounded ? clampN(rig.acc * 0.025, -0.18, 0.22) : 0
+    const lean = grounded ? clampN(rig.acc * 0.04, -0.25, 0.3) : 0
+
+    const ball = game.state === 'replay' ? (game.replay.ballPos || game.ballPos) : game.ballPos
+    // reach: step and lean toward the ball, crouch for low balls (arms are aimed further down)
+    const cfg = a && REACH[a.type]
+    const rw = reachTarget(p, a, ball)
+    // on the hit itself the arm snaps fully onto the ball (the world is in hit-stop meanwhile)
+    if (a && a.hit && rw > (rig.rw || 0)) rig.rw = rw
+    else rig.rw = (rig.rw || 0) + (rw - (rig.rw || 0)) * Math.min(1, dt * 22)
+    const sf = Math.sin(p.facing), cf = Math.cos(p.facing)
+    let offX = 0, offZ = 0, reachCrouch = 0, reachLift = 0, leanRoll = 0, leanPitch = 0
+    if (cfg && rig.rw > 0.001) {
+      const hx = p.pos.x + sf * cfg.fwd - cf * cfg.side, hz = p.pos.z + cf * cfg.fwd + sf * cfg.side
+      const dx = _T.x - hx, dz = _T.z - hz
+      const len = Math.hypot(dx, dz) || 1e-6
+      const slide = Math.min(len * cfg.slide, 1.1) / len
+      offX = dx * slide; offZ = dz * slide
+      const rx = dx - offX, rz = dz - offZ // what the step doesn't cover, the lean does
+      leanRoll = clampN(-(rx * cf - rz * sf) * 0.4, -0.35, 0.35)
+      leanPitch = clampN((rx * sf + rz * cf) * 0.3, -0.15, 0.35)
+      if (a.type === 'bump') reachCrouch = clampN(-(_T.y - p.y - 0.85) * 0.9, -0.2, 0.55)
+      const hgt = p.look?.height || 1
+      if (a.type === 'set') {
+        const dy = _T.y - p.y - HAND_UP * hgt
+        reachCrouch = clampN(-(dy + 0.25) * 0.6, 0, 0.5)
+        reachLift = clampN(dy + 0.05, 0, 0.6) // a little jump set
+      }
+      if ((a.type === 'spike' || a.type === 'serve') && p.airborne) {
+        reachLift = clampN(_T.y - (p.y + HAND_UP * hgt) + 0.12, 0, 0.85) // jump a touch higher to meet it
+      }
+    }
+    const rs = rig.rw
+    rig.offX = (rig.offX || 0) + (offX * rs - (rig.offX || 0)) * Math.min(1, dt * 16)
+    rig.offZ = (rig.offZ || 0) + (offZ * rs - (rig.offZ || 0)) * Math.min(1, dt * 16)
 
     // landing: the knees soak it up, harder falls sink deeper
     const lx = rig.landT / 0.3
     const absorb = lx < 1 ? Math.sin(Math.PI * lx) * (1 - 0.4 * lx) * clampN(-rig.landV / 6, 0.35, 1) * 0.5 : 0
 
     // head turns to keep an eye on the ball
-    const ball = game.state === 'replay' ? (game.replay.ballPos || game.ballPos) : game.ballPos
     let ly = 0, lp = 0
     if (p.id !== 99 && ball && !(a && a.type === 'dive') && !p.mood) {
       const dx = ball.x - p.pos.x, dy = ball.y - (p.y + 1.55), dz = ball.z - p.pos.z
@@ -504,7 +591,7 @@ export function Athlete({ player }) {
     const { j } = rig
     const P = pose
     // crouch: thighs forward, shins back, hips drop so the feet stay planted
-    const cr = (P.crouch + absorb) * (1 - c.legsAir)
+    const cr = (P.crouch + absorb + reachCrouch * rs) * (1 - c.legsAir)
     const drop = rig.leg * (1 - Math.cos(cr))
     const hipsZ = P.hipsZ
     if (j.Hips) { j.Hips.position.y = rig.hipsRestY - drop; j.Hips.rotation.set(0, P.hipsY, hipsZ) }
@@ -532,9 +619,26 @@ export function Athlete({ player }) {
     rig.sy = (rig.sy ?? 1) + ((1 + stretch - sq) - (rig.sy ?? 1)) * Math.min(1, dt * 20)
     model.scale.set(1 / Math.sqrt(rig.sy), rig.sy, 1 / Math.sqrt(rig.sy))
     g.scale.setScalar(p.look.height || 1)
-    g.position.set(p.pos.x, p.y + Math.max(0, P.lift), p.pos.z)
+    g.position.set(p.pos.x + rig.offX, p.y + Math.max(0, P.lift) + reachLift * rs, p.pos.z + rig.offZ)
     g.rotation.set(0, p.facing, 0)
-    model.rotation.set(c.pitch, 0, rig.roll)
+    model.rotation.set(c.pitch + leanPitch * rs, 0, rig.roll + leanRoll * rs)
+
+    // arms: aim straight at the ball (two-angle shoulder solve in the chest's space)
+    if (cfg && rs > 0.02 && j.Spine) {
+      g.updateMatrixWorld(true)
+      for (const side of cfg.arms === 2 ? ['L', 'R'] : ['R']) {
+        const sh = j['Shoulder' + side], el = j['Elbow' + side]
+        if (!sh) continue
+        _L.copy(_T)
+        j.Spine.worldToLocal(_L).sub(sh.position).normalize()
+        const phi = Math.asin(clampN(_L.x, -1, 1))
+        let alpha = Math.atan2(-_L.z, -_L.y) // 0 = hanging, -PI/2 = straight ahead, -PI = straight up
+        if (alpha > Math.PI / 2) alpha -= Math.PI * 2
+        sh.rotation.x += (alpha - sh.rotation.x) * rs
+        sh.rotation.z += (phi - sh.rotation.z) * rs
+        if (el) el.rotation.x += (cfg.el - el.rotation.x) * rs
+      }
+    }
 
     if (ring.current) {
       const mine = p === game.human

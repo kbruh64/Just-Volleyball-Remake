@@ -40,6 +40,12 @@ function toTitle() {
   useGame.setState({ screen: 'title', banner: null, feedback: null, hint: null })
 }
 
+function RematchButton() {
+  const asked = useGame((s) => s.rematchAsked)
+  const waiting = asked && net.role === 'guest'
+  return <button className="big" onClick={start} disabled={waiting}>{waiting ? 'WAITING FOR HOST…' : 'REMATCH'}</button>
+}
+
 function Toggle({ k, label }) {
   const v = useGame((s) => s[k])
   const setSetting = useGame((s) => s.setSetting)
@@ -210,7 +216,7 @@ function GameOver() {
           </table>
         )}
         <div className="row">
-          <button className="big" onClick={start}>REMATCH</button>
+          <RematchButton />
           <button className="chip" onClick={toTitle}>Title</button>
         </div>
       </div>

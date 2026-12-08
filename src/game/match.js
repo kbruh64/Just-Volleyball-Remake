@@ -21,6 +21,8 @@ const angleLerp = (a, b, t) => {
 }
 const GRADE = ['OK', 'GOOD', 'PERFECT']
 const _c = new THREE.Vector3()
+const _m = new THREE.Vector3()
+export const HIT_STOP = { bump: 0.06, set: 0.05, tip: 0.05, dive: 0.07, serve: 0.07, spike: 0.07 }
 
 export class Player {
   constructor(id, team, slot, look) {
@@ -143,8 +145,10 @@ export class Match {
   attachFx(fx) { this.fx = this.replay.wrapFx(fx) }
 
   skill(p) {
-    if (p.team === 0 && !this.demo) return PARTNER_SKILL
-    return this.demo ? DIFFICULTY.normal : this.skillCpu
+    if (this.demo) return DIFFICULTY.normal
+    // a human's CPU teammate is always solid (online versus has a human on both teams)
+    if (this.players.some((q) => q.human && q.team === p.team)) return PARTNER_SKILL
+    return this.skillCpu
   }
 
   pickServer() {
@@ -896,6 +900,9 @@ export class Match {
     const d = segEllipsoidDist(this.ballPrev, this.ballPos, c, rh * assist, rv * assist)
     if (d > 1) return
     a.done = true
+    // where the ball actually was: the athlete's arms and body reach to this point
+    a.hit = [this.ballPos.x, this.ballPos.y, this.ballPos.z]
+    a.hitT = a.t
     const e = a.t - IDEAL[a.type]
     const timing = clamp(1 - Math.abs(e) / (p.human ? 0.3 : 0.24), 0, 1)
     let q = timing * 0.72 + (1 - d) * 0.28
@@ -916,6 +923,26 @@ export class Match {
     this.sendFire(T)
   }
 
+  /**
+   * Hand magnet. A hit counts anywhere in a generous zone (bigger still with the easy-mode assist), which
+   * left the ball flying off half a metre or more from the hitter's hands. Start the new flight from most
+   * of the way to the hands instead (the shot is aimed from there); the athlete's reach covers the rest.
+   */
+  magnet(p, type, bp) {
+    if (!this.ball) return
+    const c = this.sweetSpot(p, type, _m)
+    const k = type === 'spike' || type === 'serve' ? 0.45 : type === 'dive' ? 0.5 : 0.6
+    const dx = (c.x - bp.x) * k, dy = (c.y - bp.y) * k, dz = (c.z - bp.z) * k
+    const len = Math.hypot(dx, dy, dz)
+    const s = len > 0.55 ? 0.55 / len : 1
+    const nx = bp.x + dx * s
+    bp.set(bp.x * p.dir < 0 ? Math.min(nx * p.dir, -0.12) * p.dir : nx, Math.max(BALL_R, bp.y + dy * s), bp.z + dz * s)
+    this.ball.setTranslation({ x: bp.x, y: bp.y, z: bp.z }, true)
+    this.ballPos.copy(bp)
+    this.ballPrev.copy(bp)
+    if (p.action) p.action.hit = [bp.x, bp.y, bp.z] // the athlete reaches for where it now is
+  }
+
   contact(p, type, grade, timingErr) {
     const r = this.rally
     r.fire = false
@@ -924,6 +951,7 @@ export class Match {
     const bp = this.ballPos.clone()
     const sk = this.skill(p)
     this.lastContactT = this.time
+    this.magnet(p, type, bp)
 
     if (type === 'serve') {
       r.touchTeam = T
@@ -1128,6 +1156,9 @@ export class Match {
     const bp = this.ballPos
     const pan = bp.z / 8
     const flip = p.dir < 0
+    // hit-stop on every touch: the world holds for a few frames while the arm finishes into the ball,
+    // so the ball leaves the hand instead of being knocked away by nothing
+    this.hitstop = Math.max(this.hitstop || 0, HIT_STOP[kind] || 0.05)
     if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
       audio.play('spike', { vol: kind === 'spike' ? 1 : 0.8, pan })
       if (kind === 'spike') this.fx?.spawn('wham', bp, { scale: grade === 2 ? 0.02 : 0.016 })
