@@ -402,7 +402,9 @@ function Customize() {
               <div className="sect">Height · {Math.round(178 * (look.height || 1))} cm</div>
               <input className="slider" type="range" min={0.86} max={1.14} step={0.01} value={look.height || 1}
                 onChange={(e) => setLook('height', parseFloat(e.target.value))} />
-              <small className="note">Looks only, the game plays the same.</small>
+              <div className="sect">Dominant hand</div>
+              <Chips options={[['right', 'Right'], ['left', 'Left']]} value={look.hand || 'right'} onPick={(v) => setLook('hand', v)} />
+              <small className="note">Looks only, the game plays the same. Your hand sets which arm spikes and serves.</small>
             </>}
             {tab === 'kit' && <>
               <div className="sect">Uniform</div>

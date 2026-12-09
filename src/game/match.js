@@ -9,7 +9,7 @@ import { useGame } from '../store'
 import { Replay } from './replay'
 import { pickMeme, MEMES } from './memes'
 import { chat } from './chat'
-import { computeMods, SPECIALS } from './skills'
+import { loadoutSkills, EFFECTS, RARITY } from './skills'
 
 const rand = (a, b) => a + Math.random() * (b - a)
 const randn = () => {
@@ -121,16 +121,20 @@ export class Match {
       rp.mk = { landing: null, spike: null, spikeReady: false, cue: null, charge: 0 }
     }
     // skill loadouts: ours from the store, the online friend's from their hello
+    this.foe = [{}, {}]
     for (const p of this.players) {
-      p.momentum = false
-      p.diveT = -99
-      p.mods = p.human && !demo ? computeMods(p.remote ? this.remote?.skills : useGame.getState().loadout) : null
+      p.buffs = []
+      p.once = {}
+      p.onceSrc = {}
+      p.auraUntil = -1
+      p.auraNet = undefined
+      p.loadout = p.human && !demo ? loadoutSkills(p.remote ? this.remote?.skills : useGame.getState().loadout) : null
     }
-    for (const p of this.players) if (p.mods?.sp.hotStart) this.fireT[p.team] = Math.max(this.fireT[p.team], p.mods.sp.hotStart)
     this.over = false
     if (!demo) { this.sendFire(0); this.sendFire(1) }
     this.pickServer()
     this.newRally()
+    if (!demo) { for (const h of this.humans) this.pushSkillState(h); this.teamSkills(-1, 'firstServe') }
     this.placeFormation(true)
     this.state = 'preServe'
     this.stateT = demo ? 0.6 : -0.8
@@ -158,48 +162,112 @@ export class Match {
   attachFx(fx) { this.fx = this.replay.wrapFx(fx) }
 
   // ------------------------------------------------------------------ skills (the human's loadout)
-  /** a special ability's strength for this player (0 when not equipped) */
-  sp(p, k) { return (p?.human && !this.demo && p.mods?.sp[k]) || 0 }
-  /** a stat bonus for this player right now: the loadout plus the specials that are switched on by the situation */
+  // Each skill is a trigger + an effect (game/skills.js). Triggers call fireSkills(); effects become
+  // timed buffs on the player, one-shot "next touch" bonuses, or debuffs on the other team.
+  // A buff lasts seconds (until = a time), the whole rally (until = Infinity) or the whole next rally (next).
+
+  /** the summed bonus of a player's active buffs for one stat */
   stat(p, k) {
-    const M = p?.human && !this.demo ? p.mods : null
-    if (!M) return 0
-    let v = M[k] || 0
-    const S = M.sp
-    if (k === 'timing') {
-      const me = this.score[p.team], them = this.score[1 - p.team]
-      if (S.secondWind && them - me >= 3) v += S.secondWind
-      if (S.clutch && this.gamePoint()) v += S.clutch
-      if (S.rallyHeart && this.rally?.contacts >= 6) v += S.rallyHeart
-      if (S.ironPlatform && this.rally?.lastKind === 'serve' && this.rally.touchTeam !== p.team) v += S.ironPlatform
-    } else if (k === 'speed') {
-      if (S.momentum && p.momentum) v += S.momentum
-      if (S.afterburner && this.time - (p.diveT ?? -99) < 3.6) v += S.afterburner
-      if (S.turbo && this.ballPos.x * p.dir < 0) v += S.turbo
-    } else if (k === 'spike') {
-      if (S.clutch && this.gamePoint()) v += S.clutch
-      if (S.streakMaster) v += S.streakMaster * Math.min(this.streak || 0, 5)
-    } else if (k === 'dive') v += S.sandShark || 0
-    else if (k === 'block') v += S.wall || 0
+    if (!p?.human || this.demo || !p.buffs) return 0
+    let v = 0
+    for (const b of p.buffs) {
+      if (b.next || b.until <= this.time) continue
+      if (b.stat === k || (b.stat === 'zone' && (k === 'speed' || k === 'spike' || k === 'timing'))) v += b.v
+    }
     return v
+  }
+  /** a debuff the other team put on this team */
+  foeDebuff(team, k) {
+    const d = this.foe?.[team]?.[k]
+    return d && !d.next && d.until > this.time ? d.v : 0
+  }
+  /** use up a one-shot bonus */
+  takeOnce(p, k) {
+    if (!p?.human || this.demo || !p.once?.[k]) return 0
+    const v = p.once[k]
+    delete p.once[k]
+    delete p.onceSrc?.[k]
+    this.pushSkillState(p)
+    return v
+  }
+  /** tell a human's HUD which of their skills are on, primed or waiting (and for how long) */
+  pushSkillState(p) {
+    if (!p?.human || this.demo || !p.loadout) return
+    const foe = this.foe?.[1 - p.team] || {}
+    const list = p.loadout.map((s) => {
+      let st = 'idle', left = null
+      for (const b of p.buffs) {
+        if (b.src !== s.id) continue
+        if (b.next) st = 'wait'
+        else if (b.until > this.time) { st = 'on'; left = b.until === Infinity ? null : b.until - this.time }
+      }
+      for (const k in foe) {
+        const f = foe[k]
+        if (f.src !== s.id) continue
+        if (f.next) st = 'wait'
+        else if (f.until > this.time) { st = 'on'; left = f.until === Infinity ? null : f.until - this.time }
+      }
+      if (st === 'idle' && Object.values(p.onceSrc || {}).includes(s.id)) st = 'ready'
+      return { id: s.id, st, left: left === null ? null : Math.round(left * 10) / 10, rarity: s.rarity }
+    })
+    // the aura at their feet: on while any skill is active, in that skill's rarity colour
+    const on = list.filter((x) => x.st === 'on')
+    p.auraUntil = on.length ? Math.max(...on.map((x) => (x.left === null ? Infinity : this.time + x.left))) : -1
+    p.auraColor = on.length ? RARITY[Math.max(...on.map((x) => x.rarity))].color : ''
+    this.toHuman(p, { skillState: { list, id: Math.random() } })
+  }
+  fireSkills(p, trigger) {
+    if (!p?.human || this.demo || !p.loadout?.length) return
+    for (const s of p.loadout) if (s.trigger === trigger) this.applySkill(p, s)
+  }
+  teamSkills(team, trigger) { for (const h of this.humans) if (team === -1 || h.team === team) this.fireSkills(h, trigger) }
+  applySkill(p, s) {
+    const E = EFFECTS[s.effect]
+    const until = s.d === 'rally' ? Infinity : s.d === 'next' ? Infinity : this.time + s.d
+    const next = s.d === 'next'
+    const prime = (k, v) => { p.once[k] = Math.max(p.once[k] || 0, v); (p.onceSrc ||= {})[k] = s.id }
+    if (s.effect === 'spark') this.fireBonus(p, s.v)
+    else if (s.effect === 'bullet') prime('bullet', s.v)
+    else if (s.effect === 'instinct') prime('instinct', s.v)
+    else if (E.next) prime(E.next, s.v)
+    else if (E.once) prime(E.once, 1)
+    else if (E.foe) this.foe[1 - p.team][E.foe] = { v: s.v, until, next, src: s.id }
+    else if (E.stat) { p.buffs = p.buffs.filter((b) => b.src !== s.id); p.buffs.push({ stat: E.stat, v: s.v, until, next, src: s.id }) }
+    this.skillPing(p, s.id, s.name)
+    this.pushSkillState(p)
+  }
+  /** end of a rally: rally-long buffs end, next-rally buffs wait for newRally() to switch them on */
+  endRallyBuffs() {
+    for (const p of this.players) if (p.buffs) p.buffs = p.buffs.filter((b) => b.next || (b.until !== Infinity && b.until > this.time))
+    for (const f of this.foe || []) for (const k in f) if (!f[k].next && f[k].until === Infinity) delete f[k]
+    for (const h of this.humans) this.pushSkillState(h)
+  }
+  startRallyBuffs() {
+    for (const p of this.players) if (p.buffs) for (const b of p.buffs) if (b.next) b.next = false
+    for (const f of this.foe || []) for (const k in f) if (f[k].next) f[k].next = false
+    for (const h of this.humans) this.pushSkillState(h)
+  }
+  /** the colour of a player's skill aura, or '' (online guests get it from the host's snapshots) */
+  auraOf(p) {
+    if (p.auraNet !== undefined) return p.auraNet
+    return p.auraUntil > this.time ? p.auraColor : ''
   }
   gamePoint() {
     const [a, b] = this.score, t = this.pointsToWin - 1
     return (a >= t && a > b) || (b >= t && b > a)
   }
   /** light up a skill's badge in its owner's HUD */
-  skillPing(p, key, text) {
+  skillPing(p, id, text) {
     if (!p?.human || this.demo) return
-    this.toHuman(p, { skillPing: { key, text: text || SPECIALS[key]?.name, id: Math.random() } })
+    this.toHuman(p, { skillPing: { skill: id, text, id: Math.random() } })
   }
   /** fill some of a team's fire meter (skills) */
-  fireBonus(p, amount, key) {
+  fireBonus(p, amount) {
     if (!amount || !p?.human || this.demo) return
     const T = p.team, before = this.fireT[T]
     this.fireT[T] = Math.min(3, before + amount)
     if (this.fireT[T] >= 3 && before < 3) for (const h of this.humans) if (h.team === T) this.feedback('ON FIRE!', 'perfect', 'next spike is a', h)
     this.sendFire(T)
-    if (key) this.skillPing(p, key)
   }
 
   skill(p) {
@@ -218,6 +286,12 @@ export class Match {
   newRally() {
     this.replay.clear()
     this.rally = { touchTeam: -1, touches: 0, lastPlayer: null, lastKind: null, version: 0, eventT: this.time, contacts: 0, crossings: 0 }
+    if (!this.demo && this.players) {
+      this.startRallyBuffs()
+      this.teamSkills(-1, 'rallyStart')
+      for (const T of [0, 1]) if (this.score[1 - T] - this.score[T] >= 3) this.teamSkills(T, 'trailing')
+      if (this.gamePoint()) this.teamSkills(-1, 'gamePoint')
+    }
     this.lastContactT = -10
     this.lastBlockT = -10
     this.markers.landing = null
@@ -499,7 +573,7 @@ export class Match {
     const sk = this.skill(p)
     const d = p.dir
     let tx = p.target.x, tz = p.target.z
-    let speed = PLAYER.speed * sk.speed
+    let speed = PLAYER.speed * sk.speed * (1 - this.foeDebuff(p.team, 'slow'))
     if (this.rally.lastKind === 'serve') speed = Math.max(speed, PLAYER.speed * 0.93)
 
     if (this.state === 'preServe' || this.state === 'dead' || this.state === 'over') {
@@ -686,7 +760,7 @@ export class Match {
     const inp = p.input || input
     const mk = p.mk || this.markers
     const m = inp.move()
-    const SPD = PLAYER.speed * (1 + this.stat(p, 'speed'))
+    const SPD = PLAYER.speed * (1 + this.stat(p, 'speed')) * (1 - this.foeDebuff(p.team, 'slow'))
     // screen up = toward the net, screen right = +z for team 0 (team 1 sees the court mirrored)
     let vx = m.y * SPD * p.dir
     let vz = m.x * SPD * p.dir
@@ -747,7 +821,7 @@ export class Match {
     if (!p.charging && canCharge && p.holdFromGround && inp.held('hit')) this.startCharge(p)
     if (p.charging) {
       const before = p.charge
-      p.charge = Math.min(1 + this.sp(p, 'overcharge'), p.charge + (dt * (1 + this.stat(p, 'charge'))) / 0.55)
+      p.charge = Math.min(1, p.charge + (dt * (1 + this.stat(p, 'charge'))) / 0.55)
       if (p.charge >= 1 && before < 1) audio.play('charge_full', { vol: 0.8 })
       const cue = mk.cue
       const tooLate = this.state === 'serve' ? this.ballPos.y < 2.5 && this.ballVel.y < 0 : (cue && cue.rem < -0.05) || p.vy < -5
@@ -816,7 +890,8 @@ export class Match {
 
   startCharge(p) {
     p.charging = true
-    p.charge = 0
+    p.charge = this.takeOnce(p, 'instantCharge') ? 1 : 0
+    if (p.charge >= 1) audio.play('charge_full', { vol: 0.8 })
     audio.play('charge', { vol: 0.7 })
   }
 
@@ -828,6 +903,7 @@ export class Match {
     p.jumpKind = nearNet && !ours ? 'block' : 'attack'
     p.airborne = true
     p.vy = PLAYER.jumpV
+    this.fireSkills(p, 'jump')
     if (p.jumpKind === 'block') p.vel.multiplyScalar(0.2)
     else p.vel.multiplyScalar(0.7)
     audio.play('jump', { vol: 0.5, pan: p.pos.z / 8 })
@@ -838,7 +914,7 @@ export class Match {
     if (this.state !== 'live') return
     const l = Math.hypot(dirv.x, dirv.z) || 1
     p.action = { type: 'dive', t: 0, dur: 1.15, done: false, dx: dirv.x / l, dz: dirv.z / l, puffed: false }
-    p.diveT = this.time
+    this.fireSkills(p, 'dive')
     p.facing = Math.atan2(dirv.x / l, dirv.z / l)
     audio.play('dive', { vol: 0.8, pan: p.pos.z / 8 })
   }
@@ -855,6 +931,7 @@ export class Match {
         a.done = true
         if (p.human && this.ballPos.distanceTo(p.pos) < 3) {
           this.feedback('MISS', 'bad', '', p)
+          this.fireSkills(p, 'miss')
           p.mm.whiff = true
           audio.play('ooh', { vol: 0.6 })
         }
@@ -971,7 +1048,7 @@ export class Match {
     if (a.type === 'serve' && p !== this.server) return
     if (a.type !== 'serve' && this.state !== 'live') return
     const c = this.sweetSpot(p, a.type, _c)
-    const assist = p.human ? this.skillCpu.assist * 1.15 * (1 + this.stat(p, 'reach') + (a.type === 'dive' ? this.sp(p, 'sandShark') / 2 : 0)) : 1
+    const assist = p.human ? this.skillCpu.assist * 1.15 * (1 + this.stat(p, 'reach')) : 1
     const [rh, rv] = RADII[a.type]
     const d = segEllipsoidDist(this.ballPrev, this.ballPos, c, rh * assist, rv * assist)
     if (d > 1) return
@@ -983,9 +1060,11 @@ export class Match {
     const timing = clamp(1 - Math.abs(e) / (p.human ? 0.3 * (1 + this.stat(p, 'timing')) : 0.24), 0, 1)
     let q = timing * 0.72 + (1 - d) * 0.28
     if (!p.human) q = Math.min(1, q + (this.skill(p).quality - 0.85) * 0.5 + 0.08)
+    q -= this.foeDebuff(p.team, 'rattle')
     let grade = p.human ? (q > 0.7 ? 2 : q > 0.38 ? 1 : 0) : q > 0.8 ? 2 : q > 0.52 ? 1 : 0
-    if (grade === 0 && a.type !== 'serve' && a.type !== 'spike' && Math.random() < this.sp(p, 'luckyBounce')) { grade = 1; this.skillPing(p, 'luckyBounce') }
-    if (grade === 1 && a.type === 'serve' && Math.random() < this.sp(p, 'iceVeins')) { grade = 2; this.skillPing(p, 'iceVeins') }
+    const inst = this.takeOnce(p, 'instinct')
+    if (inst && grade < 2 && Math.random() < inst) { grade = 2; this.skillPing(p, null, 'INSTINCT') }
+    if (grade === 0 && Math.random() < Math.min(0.9, this.stat(p, 'luck'))) { grade = 1; this.skillPing(p, null, 'LUCKY') }
     this.contact(p, a.type, grade, e)
   }
 
@@ -993,7 +1072,7 @@ export class Match {
     if (!p.human || this.demo) return
     const T = p.team
     const before = this.fireT[T]
-    const gain = (grade === 2 ? 1 + this.sp(p, 'showboat') : grade === 1 ? 0.34 : 0) * (1 + this.stat(p, 'fire'))
+    const gain = grade === 2 ? 1 : grade === 1 ? 0.34 : 0
     this.fireT[T] = Math.min(3, before + gain)
     if (this.fireT[T] >= 3 && before < 3) {
       audio.play('perfect', { vol: 0.9, rate: 0.8 })
@@ -1046,12 +1125,14 @@ export class Match {
       this.serveShot(p, grade, bp)
       this.afterHitFx(p, 'serve', grade, timingErr)
       this.addFire(p, grade)
+      this.fireSkills(p, 'serve')
       return
     }
 
     if (r.touchTeam !== T) { r.touchTeam = T; r.touches = 0 }
     r.touches++
     r.contacts++
+    if (r.contacts === 6) this.teamSkills(-1, 'longRally')
     if (r.contacts >= 8 && r.contacts % 4 === 0) {
       this.bubble(`RALLY x${r.contacts}!`, { x: 0, y: 4.6, z: 0 }, 'rally')
       if (!this.demo) audio.play('ooh', { vol: 0.35 })
@@ -1070,7 +1151,10 @@ export class Match {
     else if (r.touches === 2) kind = 'set'
     else kind = type === 'dive' ? 'dig' : 'pass'
     r.lastKind = kind
-    const err = [1.6, 0.6, 0.15][grade] * (p.human ? 1 - this.stat(p, kind === 'set' ? 'setting' : kind === 'over' ? 'aim' : 'pass') : 1.25 - sk.quality * 0.5)
+    let err = [1.6, 0.6, 0.15][grade] * (p.human ? 1 - this.stat(p, kind === 'set' ? 'setting' : kind === 'over' ? 'aim' : 'pass') : 1.25 - sk.quality * 0.5)
+    if (kind === 'set' && !p.human && p.partner?.human) err *= 1 - Math.min(0.9, this.stat(p.partner, 'mateSet'))
+    if (kind === 'dig') this.fireSkills(p, 'dig')
+    if (kind === 'set' && p.partner?.human) this.fireSkills(p.partner, 'partnerSet')
 
     if (kind === 'pass' || kind === 'dig') {
       const setter = p.partner
@@ -1149,7 +1233,7 @@ export class Match {
       const vv = c && c.y > NET.top + BALL_R + 0.05 ? v : launchTimed(bp, p.dir * 6.5, BALL_R, aim.tz, 0.42)
       this.setBall(null, vv, { x: 0, y: 0, z: 0 })
       this.fireT[p.team] = 0
-      if (this.sp(p, 'fireStarter')) { this.fireT[p.team] = Math.min(3, this.sp(p, 'fireStarter')); this.skillPing(p, 'fireStarter') }
+      this.fireSkills(p, 'fireSpike')
       this.rally.fire = true
       this.rally.lastKind = 'spike'
       this.addStat(p, 'spikes')
@@ -1163,7 +1247,7 @@ export class Match {
     }
     const aim = (!p.human || this.demo) && p.ai.aim && p.ai.aimV === this.rally.version ? p.ai.aim : this.aimFor(p)
     p.ai.aim = null
-    const err = [1.3, 0.45, 0.12][grade] * (p.human ? (1 - this.stat(p, 'aim')) * (1 - this.sp(p, 'sniper')) : 1.3 - sk.quality * 0.5)
+    const err = [1.3, 0.45, 0.12][grade] * (p.human ? 1 - Math.min(0.9, this.stat(p, 'aim')) : 1.3 - sk.quality * 0.5)
     let tx = aim.tx + randn() * err, tz = aim.tz + randn() * err
     if (aim.depth === 'short') {
       // tip / roll shot over the block
@@ -1174,8 +1258,9 @@ export class Match {
     }
     const pow = p.human && !this.demo ? p.power || 0 : 0
     p.power = 0
-    let base = p.human && !this.demo ? [14, 17.5, 21.5][grade] * (1 + pow * 0.38) * (1 + this.stat(p, 'spike')) : sk.spike * [0.78, 0.92, 1.05][grade]
-    if (pow > 0.95 && this.sp(p, 'thunderClap')) { base *= 1 + this.sp(p, 'thunderClap'); this.skillPing(p, 'thunderClap') }
+    let base = p.human && !this.demo ? [14, 17.5, 21.5][grade] * (1 + pow * 0.38) * (1 + this.stat(p, 'spike') + this.takeOnce(p, 'spike')) : sk.spike * [0.78, 0.92, 1.05][grade]
+    base *= 1 - this.foeDebuff(p.team, 'weak')
+    if (pow > 0.95) this.fireSkills(p, 'maxPower')
     this.rally.maxPower = pow > 0.95
     if (pow > 0.95) { this.feedback('MAX POWER!', 'perfect', '', p); this.shake = Math.max(this.shake, 0.8); this.hitstop = Math.max(this.hitstop || 0, 0.12) }
     let speed = base
@@ -1212,12 +1297,12 @@ export class Match {
       tx = d * rand(4, 7.3)
       tz = a.tz
     }
-    const pow = p.human && !this.demo ? p.power || 0 : 0
+    const pow = p.human && !this.demo ? Math.max(p.power || 0, this.takeOnce(p, 'powerServe') ? 1 : 0) : 0
     p.power = 0
-    const err = [1.2, 0.5, 0.15][grade] * (1 + pow * 0.25) * (1 - this.stat(p, 'aim'))
+    const err = [1.2, 0.5, 0.15][grade] * (1 + pow * 0.25) * (1 - Math.min(0.9, this.stat(p, 'aim')))
     tx += randn() * err
     tz += randn() * err
-    let T = ([1.55, 1.3, 1.1][grade] * Math.max(0.5, 1 - pow * 0.3)) / (1 + this.stat(p, 'serve') + (grade === 2 ? this.sp(p, 'jumpServe') : 0))
+    let T = ([1.55, 1.3, 1.1][grade] * (1 - pow * 0.3)) / (1 + this.takeOnce(p, 'serve'))
     if (pow > 0.95) this.feedback('POWER SERVE!', 'perfect', '', p)
     if (!p.human) T *= 1.15 - this.skill(p).quality * 0.15
     const flub = grade === 0 && Math.random() < 0.25
@@ -1273,8 +1358,14 @@ export class Match {
         // consecutive perfects climb in pitch - chase the streak
         this.streak = (this.streak || 0) + 1
         audio.play('perfect', { vol: 0.55, rate: 1 + Math.min(this.streak - 1, 8) * 0.07 })
+        this.fireSkills(p, 'perfect')
+        if (this.streak % 3 === 0) this.fireSkills(p, 'streak')
       }
-    } else if (p.human) this.streak = 0
+    } else if (p.human) {
+      if (grade === 0) this.fireSkills(p, 'miss')
+      if (grade === 0 && this.takeOnce(p, 'shield')) this.skillPing(p, null, 'STREAK SAVED')
+      else this.streak = 0
+    }
     if (!this.demo) {
       if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
         this.kick = Math.max(this.kick, grade === 2 ? 1 : 0.6)
@@ -1312,7 +1403,7 @@ export class Match {
       this.rally.version++
       this.rally.eventT = this.time
       this.addStat(p, 'blocks')
-      if (this.sp(p, 'wall')) this.fireBonus(p, 1, 'wall')
+      this.fireSkills(p, 'block')
       this.replay.onEvent('hit', 'block', { pid: p.id, team: p.team, grade: 2 })
       this.ui({ touches: 0, touchTeam: p.team })
       audio.play('block', { pan: this.ballPos.z / 8 })
@@ -1346,6 +1437,12 @@ export class Match {
     const a = this.ballPrev.x, b = this.ballPos.x
     if (a === 0 || Math.sign(a) === Math.sign(b) || b === 0) return
     this.rally.crossings++
+    // Bullet Time: the ball is coming to a primed player's side
+    if (!this.demo && this.state === 'live') {
+      for (const h of this.humans) {
+        if (b * h.dir < 0 && h.once?.bullet) { this.slowmo = Math.max(this.slowmo, this.takeOnce(h, 'bullet') + 0.35); this.skillPing(h, null, 'BULLET TIME') }
+      }
+    }
     const toucher = this.rally.touchTeam
     if (toucher < 0) return
     const z = this.ballPos.z
@@ -1391,14 +1488,17 @@ export class Match {
     }
     this.longestRally = Math.max(this.longestRally, this.rally.contacts)
     if (!this.demo) {
+      this.endRallyBuffs()
       const lp = this.rally.lastPlayer
+      const error = /OUT|NET|HITS|ANTENNA/.test(reason) && lp && lp.team !== winner
       for (const h of this.humans) {
-        h.momentum = h.team === winner
-        if (h.team !== winner) this.fireBonus(h, this.sp(h, 'comebackKid'), 'comebackKid')
-        else if (lp === h && /KILL/.test(reason)) this.fireBonus(h, this.sp(h, 'vampire'), 'vampire')
-        else if (lp === h && /ACE/.test(reason)) this.fireBonus(h, this.sp(h, 'aceHunter'), 'aceHunter')
+        if (h.team === winner) {
+          this.fireSkills(h, 'pointWon')
+          if (error) this.fireSkills(h, 'oppError')
+          if (lp === h && /KILL/.test(reason)) this.fireSkills(h, 'kill')
+          if (lp === h && /ACE/.test(reason)) this.fireSkills(h, 'ace')
+        } else this.fireSkills(h, 'pointLost')
       }
-      if (this.sp(lp, 'momentum') && lp.team === winner) this.skillPing(lp, 'momentum')
     }
     this.run[winner]++
     this.run[1 - winner] = 0
@@ -1465,7 +1565,8 @@ export class Match {
       const up = p.airborne && p.jumpKind === 'block' && p.y > 0.12
       if (up) {
         const x = p.dir > 0 ? Math.min(p.pos.x + 0.3, -0.12) : Math.max(p.pos.x - 0.3, 0.12)
-        rb.setNextKinematicTranslation({ x, y: p.y + PLAYER.reach - 0.05 + this.stat(p, 'block'), z: p.pos.z })
+        if (this.foeDebuff(p.team, 'ghost')) rb.setNextKinematicTranslation({ x: p.pos.x, y: -20 - p.id, z: p.pos.z }) // Ghost Ball: no blocking
+        else rb.setNextKinematicTranslation({ x, y: p.y + PLAYER.reach - 0.05 + this.stat(p, 'block'), z: p.pos.z })
       } else rb.setNextKinematicTranslation({ x: p.pos.x, y: -20 - p.id, z: p.pos.z })
     }
   }

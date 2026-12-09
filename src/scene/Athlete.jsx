@@ -157,6 +157,15 @@ const POSE_KEYS = ['crouch', 'spine', 'spineY', 'head', 'headY', 'shLx', 'shLz',
   'hipLx', 'hipLz', 'hipRx', 'hipRz', 'kneeL', 'kneeR', 'hipsY', 'hipsZ', 'pitch', 'lift', 'legsAir']
 const ARM_KEYS = new Set(['shLx', 'shLz', 'shRx', 'shRz', 'elL', 'elR'])
 const LEG_KEYS = new Set(['hipLx', 'hipLz', 'hipRx', 'hipRz', 'kneeL', 'kneeR', 'crouch', 'legsAir'])
+const lefty = (p) => p.look?.hand === 'left'
+/** a left-hander's pose is the right-hander's seen in a mirror: swap the limbs, flip every twist and tilt */
+function mirrorPose(P) {
+  const swap = (a, b, neg) => { const t = P[a]; P[a] = neg ? -P[b] : P[b]; P[b] = neg ? -t : t }
+  swap('shLx', 'shRx'); swap('shLz', 'shRz', true); swap('elL', 'elR')
+  swap('hipLx', 'hipRx'); swap('hipLz', 'hipRz', true); swap('kneeL', 'kneeR')
+  P.spineY = -P.spineY; P.headY = -P.headY; P.hipsY = -P.hipsY; P.hipsZ = -P.hipsZ
+  return P
+}
 
 // The swing is timed to the actual contact, which can land anywhere in the hit window:
 // hold the loaded pose until the ball is struck, then play the follow-through from that moment.
@@ -353,7 +362,7 @@ function targetPose(p, time, P, rig) {
 // run cycle, in the player's own frame: forward running, backpedalling and the side shuffle all differ
 // Reaching for the ball. The hit counts anywhere inside a generous zone (up to ~2 m away with the
 // easy-mode assist), so around the contact the arms aim at the ball and the body leans and steps to it.
-// fwd/side: where the hands are with no reach (side < 0 = the right, hitting hand); el: elbow bend;
+// fwd/side: where the hands are with no reach (side < 0 = the right hand, the hitting hand of a right-hander; mirrored for a lefty); el: elbow bend;
 // arms: 2 = both, 1 = the hitting arm; hold/fade: seconds kept on the ball after contact, then let go
 const REACH = {
   bump: { fwd: 0.5, side: 0, el: 0, arms: 2, hold: 0.16, fade: 0.25, slide: 0.75, from: 0, to: 0.16 },
@@ -534,6 +543,8 @@ export function Athlete({ player }) {
 
   const group = useRef()
   const ring = useRef()
+  const aura = useRef()
+  const auraIn = useRef()
   const arrow = useRef()
 
   useFrame((state, dt) => {
@@ -583,7 +594,9 @@ export function Athlete({ player }) {
     rig.wa = (rig.wa || 0) + ((grounded && !a && p.mood !== 'celebrate' ? run : 0) - (rig.wa || 0)) * fk
     const loco = locomotion(p, rig.loco || (rig.loco = {}))
     const pose = rig.pose || (rig.pose = {})
-    for (const k of POSE_KEYS) pose[k] = c[k] + loco[k] * (ARM_KEYS.has(k) ? rig.wa : rig.wl)
+    // the action pose is mirrored for a lefty; the run cycle isn't (it follows the direction of travel)
+    const mc = lefty(p) ? mirrorPose(Object.assign(rig.mc || (rig.mc = {}), c)) : c
+    for (const k of POSE_KEYS) pose[k] = mc[k] + loco[k] * (ARM_KEYS.has(k) ? rig.wa : rig.wl)
 
     // lean into turns and against acceleration
     const df = rig.f0 === undefined ? 0 : wrap(p.facing - rig.f0) / Math.max(dt, 1e-3)
@@ -607,7 +620,8 @@ export function Athlete({ player }) {
     const sf = Math.sin(p.facing), cf = Math.cos(p.facing)
     let offX = 0, offZ = 0, reachCrouch = 0, reachLift = 0, leanRoll = 0, leanPitch = 0
     if (cfg && rig.rw > 0.001) {
-      const hx = p.pos.x + sf * cfg.fwd - cf * cfg.side, hz = p.pos.z + cf * cfg.fwd + sf * cfg.side
+      const side = lefty(p) ? -cfg.side : cfg.side
+      const hx = p.pos.x + sf * cfg.fwd - cf * side, hz = p.pos.z + cf * cfg.fwd + sf * side
       const dx = _T.x - hx, dz = _T.z - hz
       const len = Math.hypot(dx, dz) || 1e-6
       const slide = Math.min(len * cfg.slide, 1.1) / len
@@ -710,7 +724,7 @@ export function Athlete({ player }) {
     // arms: aim straight at the ball (two-angle shoulder solve in the chest's space)
     if (cfg && rs > 0.02 && j.Spine) {
       g.updateMatrixWorld(true)
-      for (const side of cfg.arms === 2 ? ['L', 'R'] : ['R']) {
+      for (const side of cfg.arms === 2 ? ['L', 'R'] : [lefty(p) ? 'L' : 'R']) {
         const sh = j['Shoulder' + side], el = j['Elbow' + side]
         if (!sh) continue
         _L.copy(_T)
@@ -733,6 +747,21 @@ export function Athlete({ player }) {
       const s = 1 + Math.sin(time * 6) * 0.06
       ring.current.scale.setScalar(s)
     }
+    if (aura.current) {
+      // a skill is active: a glowing ring in its rarity colour, pulsing at the player's feet
+      const c = p.human ? game.auraOf(p) : ''
+      aura.current.visible = !!c
+      if (c) {
+        aura.current.material.color.set(c)
+        aura.current.position.set(p.pos.x, 0.035, p.pos.z)
+        const k = (time * 1.6) % 1
+        aura.current.scale.setScalar(0.85 + k * 0.55)
+        aura.current.material.opacity = 0.85 * (1 - k)
+        auraIn.current.visible = true
+        auraIn.current.material.color.set(c)
+        auraIn.current.position.set(p.pos.x, 0.034, p.pos.z)
+      } else auraIn.current.visible = false
+    }
     if (arrow.current) {
       arrow.current.visible = p.human && (p === game.human || game.state !== 'live')
       arrow.current.material.color.set(p === game.human ? '#ffe14d' : '#4fe3ff')
@@ -749,6 +778,14 @@ export function Athlete({ player }) {
       <mesh ref={ring} rotation-x={-Math.PI / 2} visible={false}>
         <ringGeometry args={[0.55, 0.72, 32, 1, 0, Math.PI * 1.7]} />
         <meshBasicMaterial color="#ffe14d" transparent opacity={0.9} depthWrite={false} />
+      </mesh>
+      <mesh ref={aura} rotation-x={-Math.PI / 2} visible={false}>
+        <ringGeometry args={[0.8, 0.95, 40]} />
+        <meshBasicMaterial color="#ffb020" transparent opacity={0.8} depthWrite={false} />
+      </mesh>
+      <mesh ref={auraIn} rotation-x={-Math.PI / 2} visible={false}>
+        <circleGeometry args={[0.95, 40]} />
+        <meshBasicMaterial color="#ffb020" transparent opacity={0.22} depthWrite={false} />
       </mesh>
       <mesh ref={arrow} rotation-x={Math.PI} visible={false}>
         <coneGeometry args={[0.13, 0.26, 4]} />

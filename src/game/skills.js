@@ -1,11 +1,11 @@
-// Skills: 500 of them, all open, pick any 3 for your loadout.
+// Skills: 500 different abilities, all open, pick any 3.
 //
-// They are built from 12 stats and 22 special abilities:
-//   60  single-stat skills   (12 stats x 5 tiers)
-//   198 combo skills         (every pair of stats x 3 tiers)
-//   132 trade-off skills     (a big boost to one stat for a cost in another)
-//   110 special abilities    (22 abilities x 5 tiers)
-// The list is generated in a fixed order, so every id stays the same between visits.
+// Every skill is one TRIGGER (something that happens in a match) paired with one EFFECT (what it does
+// then). There are 21 triggers and 24 effects, and no two skills share both, so each one plays
+// differently: "Killer Sprint" makes you fast after a kill, "Underdog Bullet Time" slows the game when you
+// are down by 3, "Clutch Quicksand" bogs the other team down on game point.
+// Rare triggers (an ace, a block, game point) pay out more than frequent ones (every jump, every serve).
+// The list is built in a fixed order, so ids stay the same between visits.
 
 export const RARITY = [
   { key: 'common', label: 'Common', color: '#9aa3b2' },
@@ -14,112 +14,100 @@ export const RARITY = [
   { key: 'epic', label: 'Epic', color: '#ff5fb7' },
   { key: 'legendary', label: 'Legendary', color: '#ffb020' },
 ]
-const ROMAN = ['I', 'II', 'III', 'IV', 'V']
 
-// value per tier; `fmt` says how to print it. adj / noun name the combos, `cost` prefixes a trade-off's weak side
-export const STATS = {
-  speed: { label: 'Run speed', icon: '👟', tiers: [0.03, 0.05, 0.08, 0.11, 0.15], cap: 0.25, adj: 'Swift', noun: 'Feet', cost: 'Heavy', base: 'Quick Feet' },
-  spike: { label: 'Spike power', icon: '💥', tiers: [0.04, 0.07, 0.1, 0.14, 0.2], cap: 0.32, adj: 'Crushing', noun: 'Hammer', cost: 'Soft', base: 'Big Swing' },
-  serve: { label: 'Serve speed', icon: '🚀', tiers: [0.04, 0.07, 0.1, 0.14, 0.2], cap: 0.32, adj: 'Rocket', noun: 'Cannon', cost: 'Lazy', base: 'Power Serve' },
-  timing: { label: 'Perfect window', icon: '⏱️', tiers: [0.05, 0.09, 0.13, 0.18, 0.25], cap: 0.45, adj: 'Focused', noun: 'Clock', cost: 'Jittery', base: 'Timing' },
-  reach: { label: 'Reach', icon: '🖐️', tiers: [0.04, 0.07, 0.1, 0.14, 0.2], cap: 0.3, adj: 'Long', noun: 'Arms', cost: 'Stubby', base: 'Wingspan' },
-  charge: { label: 'Charge speed', icon: '🔋', tiers: [0.1, 0.18, 0.27, 0.38, 0.5], cap: 0.8, adj: 'Charged', noun: 'Battery', cost: 'Drained', base: 'Quick Charge' },
-  fire: { label: 'Fire meter gain', icon: '🔥', tiers: [0.1, 0.18, 0.27, 0.38, 0.5], cap: 0.8, adj: 'Blazing', noun: 'Torch', cost: 'Frozen', base: 'Kindling' },
-  dive: { label: 'Dive speed', icon: '🐬', tiers: [0.06, 0.1, 0.15, 0.22, 0.3], cap: 0.45, adj: 'Diving', noun: 'Dolphin', cost: 'Stiff', base: 'Dive' },
-  block: { label: 'Block height', icon: '🧱', tiers: [0.04, 0.07, 0.1, 0.14, 0.2], cap: 0.3, unit: 'm', adj: 'Towering', noun: 'Wall', cost: 'Short', base: 'Block' },
-  pass: { label: 'Pass accuracy', icon: '🛡️', tiers: [0.08, 0.14, 0.2, 0.28, 0.4], cap: 0.6, adj: 'Steady', noun: 'Platform', cost: 'Shaky', base: 'Passing' },
-  setting: { label: 'Set accuracy', icon: '🤲', tiers: [0.08, 0.14, 0.2, 0.28, 0.4], cap: 0.6, adj: 'Silky', noun: 'Hands', cost: 'Clumsy', base: 'Setting' },
-  aim: { label: 'Aim', icon: '🎯', tiers: [0.08, 0.14, 0.2, 0.28, 0.4], cap: 0.6, adj: 'Sharp', noun: 'Sniper', cost: 'Wild', base: 'Aim' },
-}
-const STAT_KEYS = Object.keys(STATS)
-
-// special abilities: what they do, by tier
-export const SPECIALS = {
-  secondWind: { name: 'Second Wind', icon: '🌬️', tiers: [0.15, 0.2, 0.28, 0.36, 0.45], desc: (v) => `Perfect window +${pct(v)} while your team is down by 3 or more` },
-  clutch: { name: 'Clutch Gene', icon: '💎', tiers: [0.08, 0.12, 0.17, 0.23, 0.3], desc: (v) => `Perfect window and spike power +${pct(v)} on game point` },
-  hotStart: { name: 'Hot Start', icon: '☀️', tiers: [0.6, 1.2, 1.8, 2.4, 3], desc: (v) => `Start every match with ${bars(v)} of the fire meter filled` },
-  iceVeins: { name: 'Ice Veins', icon: '🧊', tiers: [0.15, 0.25, 0.35, 0.5, 0.7], desc: (v) => `${pct(v)} chance a GOOD serve becomes PERFECT` },
-  luckyBounce: { name: 'Lucky Bounce', icon: '🍀', tiers: [0.1, 0.18, 0.26, 0.35, 0.5], desc: (v) => `${pct(v)} chance a bad pass, dig or set turns out GOOD` },
-  streakMaster: { name: 'Streak Master', icon: '📈', tiers: [0.02, 0.03, 0.04, 0.05, 0.06], desc: (v) => `Spike power +${pct(v)} for every PERFECT in your current streak (up to 5)` },
-  afterburner: { name: 'Afterburner', icon: '🏎️', tiers: [0.1, 0.15, 0.2, 0.27, 0.35], desc: (v) => `Run speed +${pct(v)} for 2.5 s after you dive` },
-  momentum: { name: 'Momentum', icon: '🌊', tiers: [0.04, 0.06, 0.09, 0.12, 0.15], desc: (v) => `Run speed +${pct(v)} in the rally after your team scores` },
-  comebackKid: { name: 'Comeback Kid', icon: '🔄', tiers: [0.15, 0.25, 0.35, 0.47, 0.6], desc: (v) => `Losing a point fills ${bars(v)} of the fire meter` },
-  sniper: { name: 'Sniper Scope', icon: '🔭', tiers: [0.3, 0.42, 0.55, 0.67, 0.8], desc: (v) => `Spikes land ${pct(v)} closer to where you aim` },
-  jumpServe: { name: 'Jump Serve', icon: '🦘', tiers: [0.1, 0.15, 0.21, 0.28, 0.35], desc: (v) => `PERFECT serves fly +${pct(v)} faster` },
-  fireStarter: { name: 'Fire Starter', icon: '🧨', tiers: [0.3, 0.6, 0.9, 1.2, 1.5], desc: (v) => `After a fire spike, ${bars(v)} of the meter refills` },
-  rallyHeart: { name: 'Rally Heart', icon: '❤️', tiers: [0.1, 0.15, 0.21, 0.28, 0.35], desc: (v) => `Perfect window +${pct(v)} once a rally reaches 6 touches` },
-  wall: { name: 'The Wall', icon: '🏰', tiers: [0.08, 0.12, 0.17, 0.23, 0.3], desc: (v) => `Block height +${m(v)}, and every stuff block fills 1 bar of fire` },
-  vampire: { name: 'Vampire', icon: '🧛', tiers: [0.2, 0.35, 0.5, 0.65, 0.8], desc: (v) => `Every kill you hit fills ${bars(v)} of the fire meter` },
-  aceHunter: { name: 'Ace Hunter', icon: '🏹', tiers: [0.3, 0.5, 0.7, 0.95, 1.2], desc: (v) => `Every ace you serve fills ${bars(v)} of the fire meter` },
-  overcharge: { name: 'Overcharge', icon: '⚡', tiers: [0.05, 0.09, 0.14, 0.19, 0.25], desc: (v) => `Keep charging past full for up to +${pct(v)} extra power` },
-  sandShark: { name: 'Sand Shark', icon: '🦈', tiers: [0.1, 0.17, 0.24, 0.32, 0.4], desc: (v) => `Dives go +${pct(v)} faster and reach +${pct(v / 2)} further for the ball` },
-  turbo: { name: 'Home Turf', icon: '🌀', tiers: [0.04, 0.06, 0.09, 0.11, 0.14], desc: (v) => `Run speed +${pct(v)} while the ball is on your side` },
-  thunderClap: { name: 'Thunder Clap', icon: '🌩️', tiers: [0.05, 0.09, 0.14, 0.19, 0.25], desc: (v) => `MAX POWER spikes hit +${pct(v)} harder` },
-  showboat: { name: 'Showboat', icon: '🌟', tiers: [0.1, 0.17, 0.24, 0.32, 0.4], desc: (v) => `Every PERFECT touch fills an extra ${bars(v)} of fire` },
-  ironPlatform: { name: 'Iron Platform', icon: '⚓', tiers: [0.15, 0.23, 0.31, 0.4, 0.5], desc: (v) => `Perfect window +${pct(v)} when receiving a serve` },
+// f: how much the effect is scaled (frequent triggers get less), adj: the first word of the name
+export const TRIGGERS = {
+  perfect: { when: 'you make a PERFECT touch', adj: 'Flawless', icon: '✨', f: 0.55 },
+  jump: { when: 'you jump', adj: 'Skybound', icon: '🦘', f: 0.5 },
+  serve: { when: 'you serve', adj: "Server's", icon: '🏐', f: 0.6 },
+  dive: { when: 'you dive', adj: 'Diving', icon: '🐬', f: 0.7 },
+  rallyStart: { when: 'a rally starts', adj: 'Opening', icon: '🔔', f: 0.5, span: 'rally' },
+  dig: { when: 'you dig the ball up', adj: 'Scrappy', icon: '⛏️', f: 0.9 },
+  partnerSet: { when: 'your partner sets you', adj: 'Tandem', icon: '🤝', f: 0.75 },
+  longRally: { when: 'a rally reaches 6 touches', adj: 'Marathon', icon: '⏳', f: 1 },
+  streak: { when: 'you make 3 PERFECTs in a row', adj: 'Streaking', icon: '📈', f: 1.2 },
+  miss: { when: 'you mess up a touch', adj: 'Shake-Off', icon: '😤', f: 1 },
+  pointWon: { when: 'your team scores', adj: "Winner's", icon: '🏆', f: 0.8, span: 'next' },
+  pointLost: { when: 'your team loses a point', adj: 'Comeback', icon: '🔄', f: 0.9, span: 'next' },
+  oppError: { when: 'the other team makes an error', adj: 'Opportunist', icon: '🦊', f: 1.1, span: 'next' },
+  kill: { when: 'you score with a spike', adj: 'Killer', icon: '💀', f: 1.3, span: 'next' },
+  ace: { when: 'you serve an ace', adj: 'Ace', icon: '🂡', f: 1.6, span: 'next' },
+  block: { when: 'you block the ball', adj: 'Fortress', icon: '🧱', f: 1.5 },
+  maxPower: { when: 'you hit a MAX POWER spike', adj: 'Overdrive', icon: '⚡', f: 1.3 },
+  fireSpike: { when: 'you hit a FIRE SPIKE', adj: 'Inferno', icon: '🔥', f: 1.4 },
+  trailing: { when: 'a rally starts with your team down by 3+', adj: 'Underdog', icon: '🐶', f: 1.5, span: 'rally' },
+  gamePoint: { when: 'a rally starts on game point', adj: 'Clutch', icon: '💎', f: 1.6, span: 'rally' },
+  firstServe: { when: 'the match starts (first rally)', adj: 'Kickoff', icon: '🎬', f: 2, span: 'rally' },
 }
 
-const pct = (v) => Math.round(v * 100) + '%'
-const m = (v) => Math.round(v * 100) + ' cm' // a number never breaks from its unit
-const bars = (v) => (v >= 3 ? 'all 3 bars' : `${+(v).toFixed(1)} bar${v === 1 ? '' : 's'}`)
-const fmtStat = (k, v) => {
-  const s = STATS[k]
-  const sign = v >= 0 ? '+' : '−'
-  return `${s.label} ${sign}${s.unit === 'm' ? m(Math.abs(v)) : pct(Math.abs(v))}`
+// v: the base amount (times the trigger's f), d: how long it lasts (seconds, times the trigger's f, at least 3),
+// say: how it reads. Some are one-shot ("your next spike"), some are timed buffs, some hit the other team.
+const P = (v) => Math.round(v * 100) + '%'
+const dur = (d) => (d === 'rally' ? 'for the whole rally' : d === 'next' ? 'for the whole next rally' : `for ${d} s`)
+export const EFFECTS = {
+  spark: { noun: 'Spark', icon: '🔥', v: 0.55, say: (v) => `fill ${bars(v)} of your fire meter` },
+  sprint: { noun: 'Sprint', icon: '👟', v: 0.18, d: 4, stat: 'speed', say: (v, d) => `run speed +${P(v)} ${dur(d)}` },
+  hammer: { noun: 'Hammer', icon: '💥', v: 0.22, next: 'spike', say: (v) => `your next spike hits +${P(v)} harder` },
+  cannon: { noun: 'Cannon', icon: '🚀', v: 0.22, next: 'serve', say: (v) => `your next serve flies +${P(v)} faster` },
+  focus: { noun: 'Focus', icon: '⏱️', v: 0.3, d: 5, stat: 'timing', say: (v, d) => `PERFECT window +${P(v)} ${dur(d)}` },
+  reach: { noun: 'Reach', icon: '🖐️', v: 0.18, d: 5, stat: 'reach', say: (v, d) => `reach +${P(v)} ${dur(d)}` },
+  instinct: { noun: 'Instinct', icon: '🧠', v: 0.45, chance: true, say: (v) => `${P(Math.min(1, v))} chance your next touch is an automatic PERFECT` },
+  battery: { noun: 'Battery', icon: '🔋', v: 0.5, d: 5, stat: 'charge', say: (v, d) => `charge +${P(v)} faster ${dur(d)}` },
+  dolphin: { noun: 'Dolphin', icon: '🌊', v: 0.3, d: 5, stat: 'dive', say: (v, d) => `dives +${P(v)} faster ${dur(d)}` },
+  tower: { noun: 'Tower', icon: '🏰', v: 0.13, d: 5, stat: 'block', say: (v, d) => `block +${Math.round(v * 100)} cm higher ${dur(d)}` },
+  scope: { noun: 'Scope', icon: '🎯', v: 0.35, d: 5, stat: 'aim', say: (v, d) => `aim +${P(v)} sharper ${dur(d)}` },
+  bullet: { noun: 'Bullet Time', icon: '🐢', v: 0.75, say: (v) => `the next time the ball comes to your side, the game goes slow-motion for ${+(v).toFixed(1)} s` },
+  quicksand: { noun: 'Quicksand', icon: '⏬', v: 0.16, d: 5, foe: 'slow', say: (v, d) => `the other team runs ${P(v)} slower ${dur(d)}` },
+  dampener: { noun: 'Dampener', icon: '🧽', v: 0.2, d: 6, foe: 'weak', say: (v, d) => `the other team spikes ${P(v)} softer ${dur(d)}` },
+  mindGames: { noun: 'Mind Games', icon: '🌀', v: 0.18, d: 6, foe: 'rattle', say: (v, d) => `the other team's touches get ${P(v)} sloppier ${dur(d)}` },
+  telepathy: { noun: 'Telepathy', icon: '📡', v: 0.6, d: 6, stat: 'mateSet', say: (v, d) => `your partner's sets are ${P(Math.min(0.9, v))} more accurate ${dur(d)}` },
+  platform: { noun: 'Platform', icon: '🛡️', v: 0.4, d: 5, stat: 'pass', say: (v, d) => `passes and digs +${P(v)} more accurate ${dur(d)}` },
+  silk: { noun: 'Silk', icon: '🤲', v: 0.4, d: 5, stat: 'setting', say: (v, d) => `sets +${P(v)} more accurate ${dur(d)}` },
+  shield: { noun: 'Shield', icon: '🔰', v: 1, once: 'shield', say: () => 'your next bad touch keeps your PERFECT streak alive' },
+  clover: { noun: 'Clover', icon: '🍀', v: 0.35, d: 5, stat: 'luck', say: (v, d) => `${P(Math.min(0.9, v))} chance bad touches turn GOOD ${dur(d)}` },
+  rocket: { noun: 'Rocket', icon: '🛫', v: 1, once: 'powerServe', say: () => 'your next serve is a full-power serve, no charging needed' },
+  capacitor: { noun: 'Capacitor', icon: '🔌', v: 1, once: 'instantCharge', say: () => 'your next spike or serve charges to full instantly' },
+  zone: { noun: 'Zone', icon: '🧘', v: 0.09, d: 5, stat: 'zone', say: (v, d) => `speed, power and PERFECT window all +${P(v)} ${dur(d)}` },
+  ghost: { noun: 'Ghost Ball', icon: '👻', v: 1, d: 3, foe: 'ghost', say: (v, d) => `the other team can't block ${dur(d)}` },
 }
+const bars = (v) => (v >= 2.95 ? 'all 3 bars' : `${+(v).toFixed(1)} bar${Math.abs(v - 1) < 0.05 ? '' : 's'}`)
+
+// pairs that make no sense or loop on themselves
+const SKIP = new Set(['dive:dolphin', 'serve:cannon', 'serve:rocket', 'fireSpike:spark'])
+const BIG = new Set(['instinct', 'bullet', 'ghost', 'shield', 'rocket', 'capacitor', 'zone', 'mindGames'])
 
 function build() {
   const out = []
-  const add = (o) => { o.lines = o.lines || o.stats.map(([k, v]) => fmtStat(k, v)); out.push(o) }
-  // singles
-  for (const k of STAT_KEYS) {
-    const s = STATS[k]
-    s.tiers.forEach((v, t) => add({ id: `s.${k}.${t + 1}`, name: `${s.base} ${ROMAN[t]}`, kind: 'stat', rarity: t, icons: [s.icon], stats: [[k, v]] }))
-  }
-  // combos: two stats at 65% of the same tier each
-  for (let i = 0; i < STAT_KEYS.length; i++) {
-    for (let j = i + 1; j < STAT_KEYS.length; j++) {
-      const a = STAT_KEYS[i], b = STAT_KEYS[j]
-      for (const t of [1, 2, 3]) {
-        add({ id: `c.${a}.${b}.${t + 1}`, name: `${STATS[a].adj} ${STATS[b].noun} ${ROMAN[t]}`, kind: 'combo', rarity: t, icons: [STATS[a].icon, STATS[b].icon],
-          stats: [[a, round(STATS[a].tiers[t] * 0.65)], [b, round(STATS[b].tiers[t] * 0.65)]] })
-      }
+  for (const [tk, T] of Object.entries(TRIGGERS)) {
+    for (const [ek, E] of Object.entries(EFFECTS)) {
+      if (SKIP.has(tk + ':' + ek)) continue
+      const f = T.f
+      let v = E.v * (E.once ? 1 : f)
+      if (E.chance) v = Math.min(1, v)
+      if (ek === 'spark') v = Math.min(3, v)
+      v = Math.round(v * 100) / 100
+      const d = !E.d ? 0 : T.span || Math.max(3, Math.round(E.d * Math.min(1.4, 0.6 + f * 0.5)))
+      const score = f + (BIG.has(ek) ? 0.6 : 0)
+      const rarity = score < 0.7 ? 0 : score < 1 ? 1 : score < 1.35 ? 2 : score < 1.75 ? 3 : 4
+      out.push({
+        id: `${tk}.${ek}`, name: `${T.adj} ${E.noun}`, trigger: tk, effect: ek, v, d, rarity, icons: [E.icon, T.icon],
+        when: 'When ' + T.when, does: E.say(v, d),
+      })
     }
-  }
-  // trade-offs: more than a legendary single in one stat, paid for in another
-  for (const a of STAT_KEYS) {
-    for (const b of STAT_KEYS) {
-      if (a === b) continue
-      add({ id: `t.${a}.${b}`, name: `${STATS[b].cost} ${STATS[a].noun}`, kind: 'tradeoff', rarity: 3, icons: [STATS[a].icon, STATS[b].icon],
-        stats: [[a, round(STATS[a].tiers[4] * 1.25)], [b, -round(STATS[b].tiers[2])]] })
-    }
-  }
-  // specials
-  for (const [k, sp] of Object.entries(SPECIALS)) {
-    sp.tiers.forEach((v, t) => add({ id: `x.${k}.${t + 1}`, name: `${sp.name} ${ROMAN[t]}`, kind: 'special', rarity: t, icons: [sp.icon], stats: [], special: [k, v], lines: [sp.desc(v)] }))
   }
   return out
 }
-const round = (v) => Math.round(v * 1000) / 1000
 
 export const SKILLS = build()
+for (const s of SKILLS) s.lines = [s.when, s.does]
 export const SKILL_BY_ID = Object.fromEntries(SKILLS.map((s) => [s.id, s]))
 export const LOADOUT_SIZE = 3
-export const KINDS = [['all', 'All'], ['stat', 'Stats'], ['combo', 'Combos'], ['tradeoff', 'Trade-offs'], ['special', 'Specials']]
+export const TRIGGER_OPTIONS = [['all', 'Any trigger'], ...Object.entries(TRIGGERS).map(([k, t]) => [k, 'When ' + t.when])]
+export const EFFECT_OPTIONS = [['all', 'Any effect'], ...Object.entries(EFFECTS).map(([k, e]) => [k, e.noun])]
 
-/** add up a loadout: stat bonuses (capped) and special abilities (the strongest of each) */
-export function computeMods(ids) {
-  const mods = { sp: {}, ids: [] }
-  for (const k of STAT_KEYS) mods[k] = 0
-  for (const id of ids || []) {
-    const s = SKILL_BY_ID[id]
-    if (!s) continue
-    mods.ids.push(id)
-    for (const [k, v] of s.stats) mods[k] += v
-    if (s.special) mods.sp[s.special[0]] = Math.max(mods.sp[s.special[0]] || 0, s.special[1])
-  }
-  for (const k of STAT_KEYS) mods[k] = Math.max(-0.5, Math.min(STATS[k].cap, mods[k]))
-  return mods
+/** the loadout's skills, grouped by trigger, for the match to fire */
+export function loadoutSkills(ids) {
+  return (ids || []).map((id) => SKILL_BY_ID[id]).filter(Boolean).slice(0, LOADOUT_SIZE)
 }
 
 if (import.meta.env?.DEV && SKILLS.length !== 500) console.error('skills: expected 500, got', SKILLS.length)

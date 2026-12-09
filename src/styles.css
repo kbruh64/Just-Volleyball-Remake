@@ -641,13 +641,6 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
 }
 
 /* ================================================================ skills */
-.skill-icon { position: relative; display: inline-grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: var(--r-sm);
-  background: var(--paper); border: 3px solid var(--ink); box-shadow: inset 0 -6px 0 var(--rc, #9aa3b2); font-size: 26px; line-height: 1; }
-.skill-icon.small { width: 36px; height: 36px; font-size: 18px; border-width: 2px; box-shadow: inset 0 -4px 0 var(--rc, #9aa3b2); border-radius: 8px; }
-.skill-icon.empty { background: rgba(255, 255, 255, .5); border-style: dashed; box-shadow: none; }
-.skill-icon-2 { position: absolute; right: -7px; bottom: -7px; font-size: .62em; background: var(--paper); border: 2px solid var(--ink);
-  border-radius: 50%; width: 1.7em; height: 1.7em; display: grid; place-items: center; }
-
 /* title: the loadout button */
 .loadout-btn { justify-content: space-between; padding: 0 var(--s3) 0 var(--s5); }
 .loadout-btn-label small { font-weight: 700; color: var(--muted); margin-left: 6px; font-size: 14px; }
@@ -729,15 +722,54 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
   .skills-head { flex-wrap: wrap; }
 }
 
-/* in the match: your three skills, top left */
-.skill-badges { position: absolute; top: 14px; left: 16px; display: flex; gap: 6px; }
-.skill-badges.offset { top: 52px; }
-.skill-badge { position: relative; display: inline-flex; }
-.skill-badge.hot .skill-icon { animation: badgeHot .9s var(--ease) both; }
-@keyframes badgeHot { 0% { transform: scale(1.5); background: var(--sun); } 100% { transform: none; } }
-.skill-badge-pop { position: absolute; left: 50%; top: 100%; margin-top: 6px; transform: translateX(-50%); white-space: nowrap;
-  font: 900 13px/1 var(--display); font-style: italic; letter-spacing: .5px; color: var(--ink); background: var(--sun);
-  border: 2px solid var(--ink); border-radius: 999px; padding: 4px 10px; box-shadow: 0 3px 0 var(--ink);
-  animation: popUp 1.8s var(--ease) forwards; }
-@keyframes popUp { 0% { opacity: 0; transform: translate(-50%, 6px); } 12% { opacity: 1; transform: translate(-50%, 0); } 80% { opacity: 1; } 100% { opacity: 0; } }
-.hud.replaying .skill-badges { opacity: 0; }
+/* skill tiles: the effect glyph on the rarity colour, the trigger in a corner badge */
+.skill-icon { position: relative; display: inline-grid; place-items: center; flex: none; width: 56px; height: 56px; border-radius: 14px;
+  color: var(--ink); background: linear-gradient(160deg, color-mix(in srgb, var(--rc) 55%, #fff) 0%, var(--rc) 70%);
+  border: 3px solid var(--ink); box-shadow: inset 0 -5px 0 rgba(21, 19, 31, .18), 0 3px 0 var(--ink); }
+.skill-glyph { width: 62%; height: 62%; filter: drop-shadow(0 1.5px 0 rgba(255, 255, 255, .55)); }
+.skill-trig { position: absolute; right: -8px; bottom: -8px; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%;
+  background: #fff; color: var(--ink); border: 2.5px solid var(--ink); }
+.skill-trig svg { width: 14px; height: 14px; }
+.skill-icon.small { width: 38px; height: 38px; border-radius: 10px; border-width: 2.5px; box-shadow: inset 0 -3px 0 rgba(21, 19, 31, .18), 0 2px 0 var(--ink); }
+.skill-icon.small .skill-trig { width: 19px; height: 19px; right: -6px; bottom: -6px; border-width: 2px; }
+.skill-icon.small .skill-trig svg { width: 11px; height: 11px; }
+.skill-icon.empty { background: rgba(255, 255, 255, .5); border-style: dashed; box-shadow: none; }
+.skill-detail .skill-icon { width: 80px; height: 80px; border-radius: 18px; }
+.skill-detail .skill-trig { width: 32px; height: 32px; right: -10px; bottom: -10px; }
+.skill-detail .skill-trig svg { width: 19px; height: 19px; }
+.pick-card { padding-right: var(--s3); gap: var(--s3); }
+.skills-select { min-height: 44px; max-width: 260px; padding: 0 var(--s3); font: 700 14px/1 var(--ui); color: var(--ink); background: #fff;
+  border: var(--line); border-radius: var(--r-sm); cursor: pointer; }
+.skills-browse .skills-filters + .skills-filters { margin-top: -4px; }
+.skill-rule { margin: 0; display: grid; gap: 4px; width: 100%; }
+.skill-rule dt { display: flex; align-items: center; gap: 6px; font: 800 13px/1 var(--ui); color: var(--muted); margin-top: var(--s2); }
+.skill-rule dt svg { width: 16px; height: 16px; color: var(--ink); }
+.skill-rule dd { margin: 0; font: 700 16px/1.45 var(--ui); color: var(--ink); }
+
+/* in the match: your three skills, top left, each saying what it is doing */
+.skill-hud { position: absolute; top: 14px; left: 16px; display: flex; flex-direction: column; gap: 6px; width: 250px; }
+.skill-hud.offset { top: 52px; }
+.skill-row { position: relative; display: flex; align-items: center; gap: 10px; padding: 5px 10px 5px 6px; border-radius: 12px;
+  background: rgba(21, 19, 31, .55); color: #fff; overflow: hidden; transition: background-color 200ms var(--ease), transform 200ms var(--ease); }
+.skill-row-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.skill-row-text b { font: 900 13px/1.1 var(--ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill-row-text small { font: 700 11.5px/1.2 var(--ui); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.skill-row.idle { opacity: .8; }
+.skill-row.on { background: var(--ink); box-shadow: 0 0 0 2.5px var(--rc), 0 0 18px color-mix(in srgb, var(--rc) 70%, transparent); transform: translateX(4px); }
+.skill-row.on small { opacity: 1; color: var(--sun); font-weight: 900; letter-spacing: .5px; }
+.skill-row.on .skill-icon { animation: iconGlow 1.1s ease-in-out infinite alternate; }
+.skill-row.ready { background: rgba(21, 19, 31, .8); box-shadow: 0 0 0 2.5px #fff; }
+.skill-row.ready small { opacity: 1; color: #fff; font-weight: 900; letter-spacing: .5px; animation: readyBlink 0.9s steps(2) infinite; }
+.skill-row.wait small { opacity: 1; color: #8fd3ff; font-weight: 900; letter-spacing: .5px; }
+.skill-row-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255, 255, 255, .15); }
+.skill-row-bar i { display: block; height: 100%; background: var(--rc); transition: width 100ms linear; }
+.skill-row-icon.hot { animation: badgeHot .7s var(--ease) both; }
+@keyframes badgeHot { 0% { transform: scale(1.45) rotate(-8deg); } 100% { transform: none; } }
+@keyframes iconGlow { from { filter: brightness(1); } to { filter: brightness(1.25) drop-shadow(0 0 6px var(--rc)); } }
+@keyframes readyBlink { 50% { opacity: .45; } }
+.skill-callout { align-self: flex-start; margin-top: 4px; font: 900 16px/1 var(--display); font-style: italic; letter-spacing: .5px; color: var(--ink);
+  background: var(--sun); border: 3px solid var(--ink); border-radius: 999px; padding: 6px 14px; box-shadow: 0 3px 0 var(--ink);
+  animation: calloutPop 1.8s var(--ease) forwards; }
+@keyframes calloutPop { 0% { opacity: 0; transform: translateX(-10px) scale(.9); } 10% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
+.hud.replaying .skill-hud { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .skill-row.on .skill-icon, .skill-row.ready small { animation: none; } }

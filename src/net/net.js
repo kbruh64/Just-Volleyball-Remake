@@ -63,7 +63,7 @@ function packPlayer(p) {
   return [r3(p.pos.x), r3(p.pos.z), r3(p.vel.x), r3(p.vel.z), r3(p.y), r3(p.vy), p.airborne ? 1 : 0, p.jumpKind || '',
     r3(p.facing), r3(p.runPhase || 0), a ? a.type : '', a ? r3(a.t) : 0, a ? a.dur : 0, p.mood || '', r3(p.moodT || 0),
     p.charging ? 1 : 0, r3(p.charge || 0), p.human ? 1 : 0, p.role || '',
-    a && a.hit ? [r3(a.hit[0]), r3(a.hit[1]), r3(a.hit[2]), r3(a.hitT)] : 0]
+    a && a.hit ? [r3(a.hit[0]), r3(a.hit[1]), r3(a.hit[2]), r3(a.hitT)] : 0, game.auraOf(p)]
 }
 
 function unpackPlayer(p, d, prev, k) {
@@ -82,6 +82,7 @@ function unpackPlayer(p, d, prev, k) {
   p.charging = !!d[15]; p.charge = d[16]
   p.human = !!d[17]
   p.role = d[18]
+  p.auraNet = d[20] || ''
 }
 
 export const net = {

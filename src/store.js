@@ -8,7 +8,7 @@ export const DEFAULT_LOOK = {
   name: 'YOU', skin: '#f0c79c', hair: '#2a1a10', style: 'HairAnime', wear: null, face: 'anime', eyes: '#3a7bd5',
   glasses: false, stache: false, shorts: '#1c2a4d', accent: '#ffffff',
   eyeStyle: 'sharp', body: 'athletic', height: 1, kit: 'beach', number: '', numberColor: '#ffffff', pads: false, padColor: '#2b2b33', ahoge: false,
-  socks: 'ankle', sockColor: '#ffffff', sockStripes: false,
+  socks: 'ankle', sockColor: '#ffffff', sockStripes: false, hand: 'right',
 }
 
 // everything here is remembered between visits
@@ -27,6 +27,7 @@ export const useGame = create((set) => ({
   memeReq: null,
   loadout: Array.isArray(saved.loadout) ? saved.loadout.slice(0, 3) : [], // equipped skill ids (see game/skills.js)
   skillPing: null,
+  skillState: null, // { list: [{ id, st: idle|on|ready|wait, left }], id } from the match
   memeCard: null,
   chat: [], // chat lines this match: { id, pid, name, team, text, quick, cpu, mine, at }
   chatOpen: false,

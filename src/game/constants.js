@@ -38,7 +38,7 @@ export const LOOKS = [
   { name: 'YOU', shirt: '#ff5a4e', shorts: '#1c2a4d', accent: '#ffffff', skin: '#f0c79c', hair: '#2a1a10', style: 'HairAnime', wear: null, face: 'anime', eyes: '#3a7bd5' },
   { name: 'MILO', shirt: '#ff5a4e', shorts: '#1c2a4d', accent: '#ffe27a', skin: '#8d5a34', hair: '#141014', style: 'HairSpiky', wear: 'Headband', face: 'anime', eyes: '#6b3f1d' },
   { name: 'RIO', shirt: '#1fb5a6', shorts: '#13314a', accent: '#ffd23f', skin: '#c98d5c', hair: '#d9a441', style: 'HairPony', wear: 'Visor', face: 'anime', eyes: '#2f9e5a' },
-  { name: 'SKY', shirt: '#1fb5a6', shorts: '#13314a', accent: '#ffffff', skin: '#ffd9b3', hair: '#3a8bff', style: 'HairAnime', wear: null, face: 'anime', eyes: '#a64dff' },
+  { name: 'SKY', shirt: '#1fb5a6', shorts: '#13314a', accent: '#ffffff', skin: '#ffd9b3', hair: '#3a8bff', style: 'HairAnime', wear: null, face: 'anime', eyes: '#a64dff', hand: 'left' },
 ]
 
 // ---------------------------------------------------------------- customization
@@ -73,5 +73,6 @@ export function partnerLook(seed) {
     shirt: LOOKS[1].shirt, shorts: pick(SHORTS_COLORS), accent: pick(ACCENT_COLORS), skin: pick(SKINS.slice(0, 6)),
     hair: pick(HAIR_COLORS), style: pick(HAIR_OPTIONS)[0], wear: pick(WEAR_OPTIONS)[0], glasses: r() < 0.2, stache: r() < 0.12,
     face: r() < 0.2 ? 'goofy' : 'anime', eyes: pick(EYE_COLORS), eyeStyle: pick(EYE_STYLES)[0], height: 0.94 + r() * 0.14,
+    hand: r() < 0.25 ? 'left' : 'right', // about one in four is a lefty
   }
 }
