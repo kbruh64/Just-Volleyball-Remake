@@ -13,7 +13,7 @@ export const DEFAULT_LOOK = {
 
 // everything here is remembered between visits
 const PERSIST = ['difficulty', 'pointsToWin', 'music', 'sfx', 'speed', 'replays', 'autoMove', 'court', 'ball',
-  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode', 'soundtrack', 'meme']
+  'teamName', 'teamColor', 'look', 'partnerSeed', 'camMode', 'soundtrack', 'meme', 'loadout']
 
 export const useGame = create((set) => ({
   screen: 'title', // title | playing | paused | over
@@ -25,6 +25,8 @@ export const useGame = create((set) => ({
   sfx: saved.sfx ?? true,
   meme: saved.meme ?? false, // meme mode: captioned screenshots that hype or roast you
   memeReq: null,
+  loadout: Array.isArray(saved.loadout) ? saved.loadout.slice(0, 3) : [], // equipped skill ids (see game/skills.js)
+  skillPing: null,
   memeCard: null,
   chat: [], // chat lines this match: { id, pid, name, team, text, quick, cpu, mine, at }
   chatOpen: false,

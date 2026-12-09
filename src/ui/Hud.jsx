@@ -3,6 +3,7 @@ import { useGame } from '../store'
 import { TEAMS } from '../game/constants'
 import { game } from '../game/match'
 import { net } from '../net/net'
+import { SkillBadges } from './Skills'
 
 function Popup({ data, className, ms = 900, children }) {
   const [show, setShow] = useState(false)
@@ -42,8 +43,9 @@ export function Hud() {
   const replayFx = useGame((s) => s.replayFx)
   const myTeam = useGame((s) => s.myTeam)
   const netState = useGame((s) => s.net)
+  const skillPing = useGame((s) => s.skillPing)
   const canSkip = replay && game.canSkipReplay(game.human)
-  if (screen === 'title' || screen === 'custom' || screen === 'online') return null
+  if (screen === 'title' || screen === 'custom' || screen === 'online' || screen === 'skills') return null
 
   return (
     <div className={'hud' + (replay ? ' replaying' : '')}>
@@ -96,6 +98,7 @@ export function Hud() {
       </Popup>
 
       {flash && <div key={flash} className="flash" />}
+      <SkillBadges ping={skillPing} offset={!!netState?.role} />
       {netState?.role && (
         <div className={'net-badge' + (netState.left ? ' warn' : '')}>
           <span className="live-dot" /> ONLINE · {netState.mode === 'versus' ? 'VERSUS' : 'CO-OP'}

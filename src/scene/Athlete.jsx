@@ -419,6 +419,25 @@ function locomotion(p, out) {
   return out
 }
 
+// The shades were modelled on the goofy face's eyes, which sit higher and bigger than the anime ones.
+// Slide them down (and stretch them if needed) so the lenses cover whichever eyes this face has, and
+// bring them forward enough that no eye shine or nose tip pokes through.
+function fitShades(m, shades, eyeSet) {
+  const box = (o) => { o.updateMatrix(); o.geometry.computeBoundingBox(); return o.geometry.boundingBox.clone().applyMatrix4(o.matrix) }
+  const parts = ['Iris', 'Pupil', 'Shine', 'Lash'].map((k) => m.getObjectByName(eyeSet + k)).filter((o) => o?.isMesh && o.parent === shades.parent)
+  const iris = m.getObjectByName(eyeSet + 'Iris')
+  if (!iris || !parts.length) return
+  const eb = box(iris)
+  let sb = box(shades)
+  const want = (eb.max.y - eb.min.y) * 1.15
+  const have = sb.max.y - sb.min.y
+  if (want > have) { shades.scale.y *= want / have; sb = box(shades) }
+  shades.position.y += (eb.min.y + eb.max.y) / 2 - (sb.min.y + sb.max.y) / 2
+  let front = -Infinity
+  for (const o of [...parts, m.getObjectByName('AnimeNose')]) if (o?.isMesh && o.parent === shades.parent) front = Math.max(front, box(o).max.z)
+  if (front + 0.004 > sb.min.z) shades.position.z += front + 0.004 - sb.min.z
+}
+
 export function Athlete({ player }) {
   const { scene } = useGLTF(ATHLETE_URL)
   const lookKey = JSON.stringify(player.look)
@@ -455,7 +474,7 @@ export function Athlete({ player }) {
         const e = EYE_PART.exec(o.name)
         if (e) o.visible = !goofy && e[1] === eyeSet
         else if (o.name.startsWith('Anime')) o.visible = !goofy
-        else if (o.name.startsWith('Goofy')) o.visible = goofy
+        else if (o.name.startsWith('Goofy')) o.visible = goofy && !(look.glasses && /^GoofyEye/.test(o.name)) // googly eyes bulge past the shades
         else if (o.name.startsWith('Jersey')) o.visible = indoor
         else if (o.name.startsWith('KneePad')) o.visible = !!look.pads
         else if (o.name.startsWith('Mouth')) o.visible = false
@@ -473,7 +492,10 @@ export function Athlete({ player }) {
     m.userData.hair = [style && m.getObjectByName(style), ahoge && ahoge.visible ? ahoge : null]
       .filter(Boolean).map((o) => ({ o, s: o.scale.clone(), r: o.rotation.clone(), strand: o === ahoge }))
     const shades = m.getObjectByName('Sunglasses')
-    if (shades) shades.visible = !!look.glasses
+    if (shades) {
+      shades.visible = !!look.glasses
+      if (shades.visible && !goofy) fitShades(m, shades, eyeSet)
+    }
     const stache = m.getObjectByName('Mustache')
     if (stache) stache.visible = !!look.stache
     toonify(m, { thickness: 0.018, skip: (o) => /^((Anime|Round|Sleepy)(Iris|Pupil|Shine|Lash|Brows|Lid|Nose|Mouth|Blush)|Goofy(Eyes|Brows|Teeth)|Mouth\w*)/.test(o.name) })

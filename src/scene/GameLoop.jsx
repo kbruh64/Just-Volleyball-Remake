@@ -46,7 +46,7 @@ export function GameLoop() {
     }
 
     const guest = net.role === 'guest' && net.status === 'playing'
-    const running = !guest && (s.screen === 'playing' || s.screen === 'title' || s.screen === 'custom' || s.screen === 'over' || s.screen === 'online' ||
+    const running = !guest && (s.screen === 'playing' || s.screen === 'title' || s.screen === 'custom' || s.screen === 'skills' || s.screen === 'over' || s.screen === 'online' ||
       (s.screen === 'paused' && net.role === 'host' && !!net.conn))
     let ran = false
     if (guest) {
@@ -87,7 +87,7 @@ export function GameLoop() {
     const F = game.viewFlip ? -1 : 1
     const mir = (v) => { v.x *= F; v.z *= F; return v }
     const t = state.clock.elapsedTime
-    if (s.screen === 'title') {
+    if (s.screen === 'title' || s.screen === 'skills') {
       const a = t * 0.06
       camPos.current.set(Math.cos(a) * -19, 7 + Math.sin(t * 0.2) * 1.2, Math.sin(a) * 12)
       look.current.lerp(new THREE.Vector3(0, 1.2, 0), 0.05)

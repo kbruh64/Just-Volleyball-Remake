@@ -9,6 +9,8 @@ import {
 import { THEMES } from '../scene/Environment'
 import { Athlete } from '../scene/Athlete'
 import { net } from '../net/net'
+import { Skills, SkillIcon } from './Skills'
+import { SKILL_BY_ID, LOADOUT_SIZE } from '../game/skills'
 
 /** Push the customize settings into the match and rebuild the athletes. */
 export function applyCustom() {
@@ -99,6 +101,21 @@ function SoundControls() {
   )
 }
 
+function LoadoutButton() {
+  const loadout = useGame((s) => s.loadout)
+  return (
+    <button className="btn btn-lg loadout-btn" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'skills' }) }}>
+      <span className="loadout-btn-label">Skills <small>{loadout.length}/{LOADOUT_SIZE}</small></span>
+      <span className="loadout-btn-slots">
+        {Array.from({ length: LOADOUT_SIZE }, (_, i) => {
+          const s = SKILL_BY_ID[loadout[i]]
+          return s ? <SkillIcon key={i} s={s} small /> : <span key={i} className="skill-icon small empty" />
+        })}
+      </span>
+    </button>
+  )
+}
+
 function Title() {
   const [howto, setHowto] = useState(false)
   const [videoOk, setVideoOk] = useState(true)
@@ -117,6 +134,7 @@ function Title() {
 
       <div className="title-main">
         <button className="big" onClick={start}>PLAY</button>
+        <LoadoutButton />
         <div className="title-pair">
           <button className="btn btn-lg" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'online' }) }}>Play online</button>
           <button className="btn btn-lg" onClick={() => { audio.play('ui_ok'); useGame.setState({ screen: 'custom' }) }}>Customize</button>
@@ -490,6 +508,7 @@ export function Menus() {
   if (screen === 'title') return <Title />
   if (screen === 'custom') return <Customize />
   if (screen === 'online') return <Online />
+  if (screen === 'skills') return <Skills />
   if (screen === 'paused') return <Pause />
   if (screen === 'over') return <GameOver />
   return null

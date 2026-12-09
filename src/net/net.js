@@ -145,7 +145,7 @@ export const net = {
     this.rematchWanted = false
     const s = useGame.getState()
     const slot = this.mode === 'coop' ? 1 : 2
-    game.remote = { slot, input: this.remoteInput }
+    game.remote = { slot, input: this.remoteInput, skills: Array.isArray(this.guestLook?.skills) ? this.guestLook.skills.slice(0, 3) : [] }
     this.remoteInput.reset()
     game.onRemoteUi = (patch) => this.send({ t: 'ui', p: patch })
     game.reset({ demo: false, difficulty: s.difficulty, pointsToWin: s.pointsToWin, replays: s.replays, autoMove: s.autoMove })
@@ -169,10 +169,11 @@ export const net = {
       game.players[3].look = { ...mate, shirt: TEAMS[1].color, kit: gl.kit, socks: gl.socks, sockColor: gl.sockColor, pads: gl.pads }
       game.players[3].name = mate.name
     }
-    useGame.setState({ lookVersion: s.lookVersion + 1, screen: 'playing', winner: null, mvp: null, myTeam: 0, fire: 0, hint: null, feedback: null })
+    useGame.setState({ lookVersion: s.lookVersion + 1, screen: 'playing', winner: null, mvp: null, myTeam: 0, fire: game.fireT[0], hint: null, feedback: null })
     this.hookEvents()
     this.send({ t: 'start', slot, mode: this.mode, teams: TEAMS.map((t) => ({ name: t.name, color: t.color })),
       looks: game.players.map((p) => ({ look: p.look, name: p.name })), shared: this.sharedState() })
+    game.sendFire(game.players[slot].team) // a Hot Start skill begins the match with fire
   },
 
   sharedState() {
@@ -265,7 +266,7 @@ export const net = {
       conn.on('open', () => {
         this.setStatus('connected')
         const s = useGame.getState()
-        conn.send({ t: 'hello', look: s.look, teamName: s.teamName, teamColor: s.teamColor, partnerSeed: s.partnerSeed })
+        conn.send({ t: 'hello', look: s.look, teamName: s.teamName, teamColor: s.teamColor, partnerSeed: s.partnerSeed, skills: s.loadout })
       })
       conn.on('data', (m) => this.onGuestData(m))
       conn.on('close', () => this.peerLeft())
