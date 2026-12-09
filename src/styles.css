@@ -737,7 +737,7 @@ kbd { background: #fff; color: var(--ink); border: 3px solid var(--ink); box-sha
 .skill-detail .skill-icon { width: 80px; height: 80px; border-radius: 18px; }
 .skill-detail .skill-trig { width: 32px; height: 32px; right: -10px; bottom: -10px; }
 .skill-detail .skill-trig svg { width: 19px; height: 19px; }
-.pick-card { padding-right: var(--s3); gap: var(--s3); }
+.pick-card { padding-right: var(--s3); gap: var(--s3); content-visibility: auto; contain-intrinsic-size: auto 64px; }
 .skills-select { min-height: 44px; max-width: 260px; padding: 0 var(--s3); font: 700 14px/1 var(--ui); color: var(--ink); background: #fff;
   border: var(--line); border-radius: var(--r-sm); cursor: pointer; }
 .skills-browse .skills-filters + .skills-filters { margin-top: -4px; }

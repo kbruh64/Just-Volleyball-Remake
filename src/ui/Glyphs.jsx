@@ -32,6 +32,22 @@ const GLYPHS = {
   capacitor: <path {...F} d="M13.5 1.8L3.8 14h7.4l-1 8.2 10-12.4h-7.6z" />,
   zone: <g {...S}><circle cx="12" cy="12" r="2.6" fill="currentColor" /><circle cx="12" cy="12" r="6.2" /><circle cx="12" cy="12" r="9.8" strokeDasharray="3 3.4" /></g>,
   ghost: <g><path {...S} d="M5.5 21V11a6.5 6.5 0 0 1 13 0v10l-2.2-1.6-2.1 1.6-2.2-1.6-2.2 1.6-2.1-1.6z" /><g {...F}><circle cx="9.6" cy="11" r="1.3" /><circle cx="14.4" cy="11" r="1.3" /></g></g>,
+  spring: <g {...S}><path d="M6 21h12M7 18l10-2.5L7 13l10-2.5L7 8" /><path d="M12 5.5V2M9.5 4.3L12 1.8l2.5 2.5" /></g>,
+  feather: <g {...S}><path d="M19.5 4.5C12 4.5 6.5 9.5 6.5 17.5h4c6 0 9-6.5 9-13z" /><path d="M4 20.5L13.5 11" /></g>,
+  freeze: <g {...S}><path d="M12 2v20M3.4 7l17.2 10M3.4 17L20.6 7" /><path d="M9.6 3.8L12 6.2l2.4-2.4M9.6 20.2L12 17.8l2.4 2.4" /></g>,
+  drill: <g {...S}><path d="M3 12h4.5M7.5 7.5l13 4.5-13 4.5z" /><path d="M11 9v6M14.5 10.2v3.6" /></g>,
+  homing: <g {...S}><circle cx="15" cy="9" r="5.5" /><circle cx="15" cy="9" r="1.3" fill="currentColor" /><path d="M3 21l8.2-8.2M3 16.5V21h4.5" /></g>,
+  lifeline: <g {...S}><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="3.8" /><path d="M6 6l3.3 3.3M18 6l-3.3 3.3M6 18l3.3-3.3M18 18l-3.3-3.3" /></g>,
+  slipstream: <g {...S}><circle cx="17.5" cy="7" r="2.6" /><path d="M2.5 10.5h7M4 14.5h8.5M2.5 18.5h7" /><path d="M14.5 21l2.5-5.5 3.5 2.5M17 15.5l-1.5-4.5" /></g>,
+  shrink: <g {...S}><path d="M3 3l6 6M9 4.5V9H4.5M21 21l-6-6M15 19.5V15h4.5M21 3l-6 6M15 4.5V9h4.5M3 21l6-6M9 19.5V15H4.5" /></g>,
+  jinx: <g><path {...S} d="M12 3.5l2.4 5 5.5.7-4 3.8 1 5.4L12 15.8l-4.9 2.6 1-5.4-4-3.8 5.5-.7z" /><path {...S} d="M3 21L21 3" /></g>,
+  headwind: <g {...S}><path d="M21 7.5H8.5a3 3 0 1 1 3-3M21 12.5H4M21 17.5h-9.5a3 3 0 1 0 3 3" /><path d="M7.5 9.5L4 12.5l3.5 3" /></g>,
+  blindfold: <g {...S}><path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12z" /><path d="M4 20L20 4" /></g>,
+  echo: <g {...S}><path d="M4 8.5a8.5 8.5 0 0 1 15.2-2.3M20 15.5a8.5 8.5 0 0 1-15.2 2.3" /><path d="M19.5 2v4.5H15M4.5 22v-4.5H9" /><circle cx="12" cy="12" r="2" fill="currentColor" /></g>,
+  bodyguard: <g {...S}><circle cx="7" cy="7.5" r="2.6" /><path d="M2.5 20.5c0-4 2-6.8 4.5-6.8s4.5 2.8 4.5 6.8" /><path d="M14 4.2l4.5 1.6v4.4c0 3.8-2 6-4.5 7.2-2.5-1.2-4.5-3.4-4.5-7.2" /></g>,
+  pepTalk: <g {...S}><path d="M3.5 5.5h17v10H11l-4.5 4v-4h-3z" /><path d="M12 8v3M12 13.3v.1" /></g>,
+  fuel: <g {...S}><rect x="3.5" y="5" width="11" height="16" rx="1.6" /><path d="M3.5 11h11M14.5 8.5l3.5-2.5 2.5 2.5v9a1.8 1.8 0 0 1-3.6 0V13h-2.4" /></g>,
+  pinpoint: <g {...S}><path d="M12 21.5s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" /><circle cx="12" cy="10.5" r="2.4" fill="currentColor" /></g>,
   // ---- triggers
   perfect: <path {...F} d="M12 2.5l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17l-5.7 3 1.2-6.4-4.7-4.4 6.4-.8z" />,
   jump: <g {...S}><path d="M12 17.5V4M6.8 9.2L12 4l5.2 5.2M4 21h16" /></g>,
@@ -54,6 +70,10 @@ const GLYPHS = {
   trailing: <g {...S}><path d="M12 3.5v14M6 11.5l6 6 6-6M4 21h16" /></g>,
   gamePoint: <path {...S} d="M12 2.5l8.5 9.5-8.5 9.5L3.5 12z" />,
   firstServe: <path {...F} d="M7.5 4.5l12 7.5-12 7.5z" />,
+  setTouch: <g {...S}><circle cx="12" cy="4.5" r="2.4" /><path d="M6 21v-6.5L4 9M18 21v-6.5L20 9M6 14.5h12" /></g>,
+  receive: <g {...S}><path d="M12 2.5v10M7.5 8.5l4.5 4.5 4.5-4.5" /><path d="M3 14.5v4.5h18v-4.5" /></g>,
+  tip: <g {...S}><path d="M3 20.5h18M12 20.5V12" /><path d="M5 11c2.5-6 11.5-6 14 0" strokeDasharray="2.6 2.6" /><circle cx="19" cy="14" r="1.8" fill="currentColor" /></g>,
+  blocked: <g {...S}><path d="M3 12h9" /><path d="M9 9l3 3-3 3" /><path d="M15.5 3.5v17M19.5 3.5v17" /></g>,
 }
 
 export function Glyph({ name, className }) {

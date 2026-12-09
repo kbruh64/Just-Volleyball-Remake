@@ -1,7 +1,7 @@
-// Skills: 500 different abilities, all open, pick any 3.
+// Skills: 1000 different abilities, all open, pick any 3.
 //
 // Every skill is one TRIGGER (something that happens in a match) paired with one EFFECT (what it does
-// then). There are 21 triggers and 24 effects, and no two skills share both, so each one plays
+// then). There are 25 triggers and 40 effects, and no two skills share both, so each one plays
 // differently: "Killer Sprint" makes you fast after a kill, "Underdog Bullet Time" slows the game when you
 // are down by 3, "Clutch Quicksand" bogs the other team down on game point.
 // Rare triggers (an ace, a block, game point) pay out more than frequent ones (every jump, every serve).
@@ -38,6 +38,10 @@ export const TRIGGERS = {
   trailing: { when: 'a rally starts with your team down by 3+', adj: 'Underdog', icon: '🐶', f: 1.5, span: 'rally' },
   gamePoint: { when: 'a rally starts on game point', adj: 'Clutch', icon: '💎', f: 1.6, span: 'rally' },
   firstServe: { when: 'the match starts (first rally)', adj: 'Kickoff', icon: '🎬', f: 2, span: 'rally' },
+  setTouch: { when: 'you set the ball', adj: 'Playmaker', icon: '🙌', f: 0.65 },
+  receive: { when: "you pass the other team's serve", adj: "Receiver's", icon: '📥', f: 0.85 },
+  tip: { when: 'you tip the ball over', adj: 'Sneaky', icon: '🤫', f: 1 },
+  blocked: { when: 'your spike gets blocked', adj: 'Stubborn', icon: '🪨', f: 1.2 },
 }
 
 // v: the base amount (times the trigger's f), d: how long it lasts (seconds, times the trigger's f, at least 3),
@@ -69,12 +73,30 @@ export const EFFECTS = {
   capacitor: { noun: 'Capacitor', icon: '🔌', v: 1, once: 'instantCharge', say: () => 'your next spike or serve charges to full instantly' },
   zone: { noun: 'Zone', icon: '🧘', v: 0.09, d: 5, stat: 'zone', say: (v, d) => `speed, power and PERFECT window all +${P(v)} ${dur(d)}` },
   ghost: { noun: 'Ghost Ball', icon: '👻', v: 1, d: 3, foe: 'ghost', say: (v, d) => `the other team can't block ${dur(d)}` },
+  spring: { noun: 'Spring', v: 0.22, d: 5, stat: 'jump', say: (v, d) => `you jump ${P(v)} higher ${dur(d)}` },
+  feather: { noun: 'Feather', v: 0.3, d: 5, stat: 'hang', say: (v, d) => `you fall ${P(Math.min(0.6, v))} slower in the air (more hang time) ${dur(d)}` },
+  freeze: { noun: 'Freeze', v: 0.7, next: 'freeze', say: (v) => `the next time the ball crosses to the other side, they freeze in place for ${secs(Math.max(0.4, v))}` },
+  drill: { noun: 'Drill', v: 1, once: 'pierce', say: () => 'your next spike goes straight through the block' },
+  homing: { noun: 'Homing', v: 1, once: 'seek', say: () => 'your next spike aims itself at the biggest gap in their court' },
+  lifeline: { noun: 'Lifeline', v: 1, once: 'save', say: () => 'the next ball that would land in on your side pops back up instead' },
+  slipstream: { noun: 'Slipstream', v: 0.18, d: 6, stat: 'mateSpeed', say: (v, d) => `your partner runs ${P(v)} faster ${dur(d)}` },
+  shrink: { noun: 'Shrink Ray', v: 0.16, d: 5, foe: 'short', say: (v, d) => `the other team's reach is ${P(Math.min(0.5, v))} shorter ${dur(d)}` },
+  jinx: { noun: 'Jinx', v: 1, flat: true, d: 5, foe: 'jinx', say: (v, d) => `the other team can't make a PERFECT touch ${dur(d)}` },
+  headwind: { noun: 'Headwind', v: 0.2, foeOnce: 'headwind', say: (v) => `the other team's next serve flies ${P(Math.min(0.5, v))} slower` },
+  blindfold: { noun: 'Blindfold', v: 0.4, d: 5, foe: 'blind', say: (v, d) => `the other team reacts ${secs(v)} late and loses its landing marker ${dur(d)}` },
+  echo: { noun: 'Echo', v: 1, echo: true, say: () => 'your other two skills go off again right away' },
+  bodyguard: { noun: 'Bodyguard', v: 0.14, d: 6, stat: 'mateBlock', say: (v, d) => `your partner blocks ${Math.round(v * 100)} cm higher ${dur(d)}` },
+  pepTalk: { noun: 'Pep Talk', v: 1, once: 'pep', say: () => "your partner's next touch is an automatic PERFECT" },
+  fuel: { noun: 'Fuel Line', v: 0.22, d: 6, stat: 'fuel', say: (v, d) => `every touch you make adds ${bars(v)} to your fire meter ${dur(d)}` },
+  pinpoint: { noun: 'Pinpoint', v: 1, once: 'pinServe', say: () => 'your next serve lands exactly where you aim, however you time it' },
 }
+const secs = (v) => `${+(v).toFixed(1)} s`
 const bars = (v) => (v >= 2.95 ? 'all 3 bars' : `${+(v).toFixed(1)} bar${Math.abs(v - 1) < 0.05 ? '' : 's'}`)
 
-// pairs that make no sense or loop on themselves
-const SKIP = new Set(['dive:dolphin', 'serve:cannon', 'serve:rocket', 'fireSpike:spark'])
-const BIG = new Set(['instinct', 'bullet', 'ghost', 'shield', 'rocket', 'capacitor', 'zone', 'mindGames'])
+// every pair works: one that feeds itself ("when you serve: your next serve flies faster") primes the next one
+const SKIP = new Set()
+const BIG = new Set(['instinct', 'bullet', 'ghost', 'shield', 'rocket', 'capacitor', 'zone', 'mindGames',
+  'freeze', 'drill', 'homing', 'lifeline', 'jinx', 'echo', 'pepTalk'])
 
 function build() {
   const out = []
@@ -82,15 +104,16 @@ function build() {
     for (const [ek, E] of Object.entries(EFFECTS)) {
       if (SKIP.has(tk + ':' + ek)) continue
       const f = T.f
-      let v = E.v * (E.once ? 1 : f)
+      let v = E.v * (E.once || E.flat || E.echo ? 1 : f)
       if (E.chance) v = Math.min(1, v)
       if (ek === 'spark') v = Math.min(3, v)
+      if (ek === 'freeze') v = Math.max(0.4, v)
       v = Math.round(v * 100) / 100
       const d = !E.d ? 0 : T.span || Math.max(3, Math.round(E.d * Math.min(1.4, 0.6 + f * 0.5)))
       const score = f + (BIG.has(ek) ? 0.6 : 0)
-      const rarity = score < 0.7 ? 0 : score < 1 ? 1 : score < 1.35 ? 2 : score < 1.75 ? 3 : 4
+      const rarity = score < 0.72 ? 0 : score < 1.05 ? 1 : score < 1.45 ? 2 : score < 1.95 ? 3 : 4
       out.push({
-        id: `${tk}.${ek}`, name: `${T.adj} ${E.noun}`, trigger: tk, effect: ek, v, d, rarity, icons: [E.icon, T.icon],
+        id: `${tk}.${ek}`, name: `${T.adj} ${E.noun}`, trigger: tk, effect: ek, v, d, rarity,
         when: 'When ' + T.when, does: E.say(v, d),
       })
     }
@@ -110,5 +133,5 @@ export function loadoutSkills(ids) {
   return (ids || []).map((id) => SKILL_BY_ID[id]).filter(Boolean).slice(0, LOADOUT_SIZE)
 }
 
-if (import.meta.env?.DEV && SKILLS.length !== 500) console.error('skills: expected 500, got', SKILLS.length)
+if (import.meta.env?.DEV && SKILLS.length !== 1000) console.error('skills: expected 1000, got', SKILLS.length)
 if (import.meta.env?.DEV && new Set(SKILLS.map((s) => s.name)).size !== SKILLS.length) console.error('skills: duplicate names')

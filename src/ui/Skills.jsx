@@ -19,7 +19,7 @@ function setLoadout(ids) {
 }
 const rank = (s, q) => { const n = s.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : n.includes(q) ? 2 : 3 }
 
-/** The skill picker: 500 different skills, all open, three slots. */
+/** The skill picker: 1000 different skills, all open, three slots. */
 export function Skills() {
   const loadout = useGame((s) => s.loadout).filter((id) => SKILL_BY_ID[id])
   const [q, setQ] = useState('')
@@ -69,7 +69,7 @@ export function Skills() {
       <div className="panel skills-panel">
         <div className="skills-head">
           <h2>SKILLS</h2>
-          <p className="skills-sub">500 different skills, all yours. Each one is a trigger and an effect. Pick any {LOADOUT_SIZE}.</p>
+          <p className="skills-sub">{SKILLS.length} different skills, all yours. Each one is a trigger and an effect. Pick any {LOADOUT_SIZE}.</p>
           <button className="big" onClick={done}>DONE</button>
         </div>
 
@@ -115,7 +115,7 @@ export function Skills() {
                 ))}
               </div>
               {filtered && <button className="btn btn-quiet" onClick={() => { setQ(''); setTrigger('all'); setEffect('all'); setRarity(-1) }}>Reset filters</button>}
-              <div className="skills-count">{list.length === SKILLS.length ? 'All 500 skills' : `${list.length} of 500 skills`}</div>
+              <div className="skills-count">{list.length === SKILLS.length ? `All ${SKILLS.length} skills` : `${list.length} of ${SKILLS.length} skills`}</div>
             </div>
             <div className="skills-grid">
               {list.map((s) => (

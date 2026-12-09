@@ -229,7 +229,7 @@ export const net = {
       fo: game.state === 'replay' ? game.replayFocus ?? -1 : -1, zo: game.state === 'replay' ? r3(game.replayZoom || 0) : 0,
       b: [r3(b.x), r3(b.y), r3(b.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), r3(v.x), r3(v.y), r3(v.z)],
       p: game.players.map(packPlayer),
-      mk: mk ? { landing: game.markers.landing, spike: mk.spike, spikeReady: mk.spikeReady, cue: mk.cue, charge: mk.charge } : null,
+      mk: mk ? { landing: mk.landing ?? null, spike: mk.spike, spikeReady: mk.spikeReady, cue: mk.cue, charge: mk.charge } : null,
       sk: game.shocks.slice(-6),
     })
   },
