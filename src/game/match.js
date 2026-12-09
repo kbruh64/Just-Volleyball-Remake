@@ -99,7 +99,7 @@ export class Match {
     this.stats = [0, 1].map(() => ({ spikes: 0, kills: 0, blocks: 0, aces: 0, perfects: 0, errors: 0, digs: 0 }))
     for (const pl of this.players || []) pl.stats = { spikes: 0, kills: 0, blocks: 0, aces: 0, perfects: 0, errors: 0, digs: 0 }
     this.mvp = null
-    this.streak = 0
+    for (const pl of this.players || []) pl.streak = 0
     this.run = [0, 0]
     this.slowmo = 0
     this.kick = 0
@@ -1058,10 +1058,12 @@ export class Match {
     a.hitT = a.t
     const e = a.t - IDEAL[a.type]
     const timing = clamp(1 - Math.abs(e) / (p.human ? 0.3 * (1 + this.stat(p, 'timing')) : 0.24), 0, 1)
-    let q = timing * 0.72 + (1 - d) * 0.28
+    // a touch registers as the ball enters the reach zone, so d sits around 0.5 on almost every touch: for
+    // people, timing decides the grade. PERFECT is about +-0.1 s of the ideal moment, GOOD about +-0.2 s.
+    let q = p.human ? timing * 0.8 + (1 - d) * 0.2 : timing * 0.72 + (1 - d) * 0.28
     if (!p.human) q = Math.min(1, q + (this.skill(p).quality - 0.85) * 0.5 + 0.08)
     q -= this.foeDebuff(p.team, 'rattle')
-    let grade = p.human ? (q > 0.7 ? 2 : q > 0.38 ? 1 : 0) : q > 0.8 ? 2 : q > 0.52 ? 1 : 0
+    let grade = p.human ? (q > 0.62 ? 2 : q > 0.36 ? 1 : 0) : q > 0.8 ? 2 : q > 0.52 ? 1 : 0
     const inst = this.takeOnce(p, 'instinct')
     if (inst && grade < 2 && Math.random() < inst) { grade = 2; this.skillPing(p, null, 'INSTINCT') }
     if (grade === 0 && Math.random() < Math.min(0.9, this.stat(p, 'luck'))) { grade = 1; this.skillPing(p, null, 'LUCKY') }
@@ -1330,7 +1332,7 @@ export class Match {
     if (p.human && p.mm) {
       if (kind === 'spike' || kind === 'tip') p.mm.spiked = true
       if (kind === 'dig' && p.action?.type === 'dive') p.mm.dive = true
-      if (grade === 2 && this.streak >= 2) p.mm.cook = true // streak counts this touch just below
+      if (grade === 2 && (p.streak || 0) >= 2) p.mm.cook = true // streak counts this touch just below
       if (grade === 0 && kind !== 'serve') p.mm.bad = true
     }
     if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
@@ -1356,15 +1358,15 @@ export class Match {
       this.fx?.spawn('perfect', bp, { scale: 0.012 })
       if (p.human && !this.demo) {
         // consecutive perfects climb in pitch - chase the streak
-        this.streak = (this.streak || 0) + 1
-        audio.play('perfect', { vol: 0.55, rate: 1 + Math.min(this.streak - 1, 8) * 0.07 })
+        p.streak = (p.streak || 0) + 1 // each player's own streak (two people online don't share one)
+        audio.play('perfect', { vol: 0.55, rate: 1 + Math.min(p.streak - 1, 8) * 0.07 })
         this.fireSkills(p, 'perfect')
-        if (this.streak % 3 === 0) this.fireSkills(p, 'streak')
+        if (p.streak % 3 === 0) this.fireSkills(p, 'streak')
       }
     } else if (p.human) {
       if (grade === 0) this.fireSkills(p, 'miss')
       if (grade === 0 && this.takeOnce(p, 'shield')) this.skillPing(p, null, 'STREAK SAVED')
-      else this.streak = 0
+      else p.streak = 0
     }
     if (!this.demo) {
       if (kind === 'spike' || (kind === 'serve' && grade === 2)) {
@@ -1379,7 +1381,7 @@ export class Match {
     if (p.human && !this.demo) {
       let text = GRADE[grade]
       if (grade === 0) text = timingErr > 0 ? 'EARLY' : 'LATE'
-      if (grade === 2) text = this.streak > 1 ? `PERFECT x${this.streak}` : 'PERFECT!'
+      if (grade === 2) text = p.streak > 1 ? `PERFECT x${p.streak}` : 'PERFECT!'
       const label = { spike: 'SPIKE', serve: 'SERVE', set: 'SET', pass: 'PASS', dig: 'DIG', over: 'FREE BALL', tip: 'TIP' }[kind] || ''
       this.feedback(text, grade === 2 ? 'perfect' : grade === 1 ? 'good' : 'bad', label, p)
     }
